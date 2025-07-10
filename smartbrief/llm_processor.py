@@ -75,6 +75,10 @@ class LLMProcessor:
         self.newspaper_config.request_timeout = 10
         self.newspaper_config.browser_user_agent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
 
+        # stats
+        self.total_usage = {"prompt_tokens": 0, "completion_tokens": 0}
+        self.article = {'ignore':0, 'low':0, 'med':0, 'high':0}
+
     def _fetch_article_content(self, url: str, max_length: int = 2000) -> str:
         """
         从 URL 智能提取文章正文内容。
@@ -117,9 +121,6 @@ class LLMProcessor:
             api_key=api_key,
             base_url=openai_config.get("base_url")
         )
-
-        total_usage = {"prompt_tokens": 0, "completion_tokens": 0}
-
         # --- 阶段 1: 快速重要性评估 ---
         try:
             if len(article['summary']) < 100 and len(article['content']) < 1000:
@@ -141,18 +142,21 @@ class LLMProcessor:
                 extra_body={"thinking": {"type": "disabled"}},
                 temperature=0.0
             )
-            usage = response_stage1.usage
-            total_usage["prompt_tokens"] += usage.prompt_tokens
-            total_usage["completion_tokens"] += usage.completion_tokens
+            usage1 = response_stage1.usage
+            self.total_usage["prompt_tokens"] += usage1.prompt_tokens
+            self.total_usage["completion_tokens"] += usage1.completion_tokens
+            usage = {"prompt_tokens": usage1.prompt_tokens, "completion_tokens": usage1.completion_tokens}
             
             result_stage1 = json.loads(response_stage1.choices[0].message.content)
             importance = result_stage1.get("importance")
 
             if importance == "不重要":
-                logger.info(f"{article['title']}-不重要-{usage.total_tokens} tokens")
-                return None, total_usage
+                logger.info(f"{article['title']}-不重要-{usage1.total_tokens} tokens")
+                self.article['ignore'] += 1
+                return None, usage
             elif importance == "低":
-                return result_stage1, total_usage
+                self.article['low'] += 1
+                return result_stage1, usage
 
         except Exception as e:
             logger.error(f"处理文章时出错 (阶段 1): {e}")
@@ -185,19 +189,26 @@ class LLMProcessor:
                 extra_body={"thinking": {"type": "disabled"}},
                 temperature=0.5
             )
-            usage = response_stage2.usage
-            total_usage["prompt_tokens"] += usage.prompt_tokens
-            total_usage["completion_tokens"] += usage.completion_tokens
+            usage2 = response_stage2.usage
+            self.total_usage["prompt_tokens"] += usage2.prompt_tokens
+            self.total_usage["completion_tokens"] += usage2.completion_tokens
+            usage["prompt_tokens"] += usage2.prompt_tokens
+            usage["completion_tokens"] += usage2.completion_tokens
             
             final_result = json.loads(response_stage2.choices[0].message.content)
+            importance = final_result.get("importance")
+            if importance == "中":
+                self.article['med'] += 1
+            elif importance == "高":
+                self.article['high'] += 1
             
-            return final_result, total_usage
+            return final_result, usage
 
         except Exception as e:
             logger.error(f"处理文章时出错 (阶段 2): {e}")
-            return None, total_usage
+            return None
 
-    def generate_briefing_analysis(self, articles: List[Dict[str, Any]]) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, int]]]:
+    def generate_briefing_analysis(self, articles: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
         """
         对一个周期内的重要新闻进行宏观总结和未来展望。
 
@@ -213,7 +224,7 @@ class LLMProcessor:
 
         if not api_key or api_key == "YOUR_OPENAI_API_KEY":
             logger.error("OpenAI API key 未配置或无效。")
-            return None, None
+            return None
 
         client = openai.OpenAI(
             api_key=api_key,
@@ -239,11 +250,19 @@ class LLMProcessor:
 
             analysis = json.loads(response.choices[0].message.content)
             usage = response.usage
-            usage_data = {"prompt_tokens": usage.prompt_tokens, "completion_tokens": usage.completion_tokens}
+            self.total_usage["prompt_tokens"] += usage.prompt_tokens
+            self.total_usage["completion_tokens"] += usage.completion_tokens
             
             logger.info("简报宏观分析已生成。")
-            return analysis, usage_data
+            return analysis
 
         except Exception as e:
             logger.error(f"生成简报分析时出错: {e}")
-            return None, None
+            return None
+    
+    def get_stat(self):
+        return self.total_usage, self.article
+    
+    def reset_stat(self):
+        self.total_usage = {"prompt_tokens": 0, "completion_tokens": 0}
+        self.article = {'ignore':0, 'low':0, 'med':0, 'high':0}

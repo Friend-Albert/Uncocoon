@@ -11,6 +11,7 @@ data/important.db
 
 # Logs
 logs/
+brief/
 *.log
 
 # Python cache

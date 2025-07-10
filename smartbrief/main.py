@@ -14,16 +14,6 @@ from smartbrief.llm_processor import LLMProcessor, LLMConnectionError
 from smartbrief.notifier import Notifier
 from smartbrief.config import config_manager # Import the global config manager
 
-# --- Global State ---
-# This dictionary will hold the counts of articles processed since the last briefing,
-# categorized by importance. It's a simple in-memory solution that resets on restart.
-processed_article_counts = {
-    "高": 0,
-    "中": 0,
-    "低": 0,
-    "不重要": 0
-}
-
 
 # --- Cost Estimator ---
 class CostEstimator:
@@ -40,39 +30,13 @@ class CostEstimator:
         completion_cost = (completion_tokens / 1_000_000) * model_costs.get("completion_cost", 0)
         return prompt_cost + completion_cost
 
-# --- Startup Verification ---
-def run_startup_checks(fetcher: DataFetcher):
-    """
-    Performs startup checks to ensure all external services are available.
-    If RSS feeds are problematic, they are removed from the current session.
-    """
-    logger.info("--- [启动检查开始] ---")
-    
-    # 1. Check RSS Feeds and update the fetcher's list for this session
-    successful_feeds, failed_feeds = fetcher.check_feeds()
-
-    if failed_feeds:
-        logger.warning(f"发现 {len(failed_feeds)} 个有问题的 RSS 源。它们将在此次运行中被忽略。")
-        for feed in failed_feeds:
-            logger.warning(f"  - 已忽略: {feed}")
-        # Overwrite the fetcher's session feed list with only the successful ones
-        fetcher.session_rss_feeds = successful_feeds
-
-    if not successful_feeds:
-        logger.error("致命错误: 所有 RSS 源均无法访问。无法继续运行。")
-        sys.exit(1)
-    
-    logger.info(f"成功验证 {len(successful_feeds)} 个 RSS 源。")
-    logger.info("--- [启动检查结束] 所有检查均已通过。---")
-
 
 # --- Core Task Functions ---
-def process_new_articles_task(fetcher, db, processor, notifier, dedup_db):
+def process_new_articles_task(fetcher, db, processor, dedup_db):
     """
     The main task for fetching, processing, and alerting on new articles.
     This function is run every N minutes.
     """
-    global processed_article_counts
     logger.info("--- [任务开始] 正在执行新闻获取与处理 ---")
     new_articles = fetcher.get_new_articles()
     if not new_articles:
@@ -88,14 +52,6 @@ def process_new_articles_task(fetcher, db, processor, notifier, dedup_db):
         # Always save usage stats, regardless of importance
         if usage_data:
             db.save_usage_stats('article_processing', usage_data["prompt_tokens"], usage_data["completion_tokens"])
-        
-        # Increment the counter for the determined importance level
-        if llm_result and llm_result.get('importance') in processed_article_counts:
-            importance = llm_result.get('importance')
-            processed_article_counts[importance] += 1
-        else:
-            # This handles the "不重要" case where llm_result is None
-            processed_article_counts["不重要"] += 1
 
         if llm_result:
             total_tokens = usage_data["prompt_tokens"] + usage_data["completion_tokens"]
@@ -109,16 +65,16 @@ def process_new_articles_task(fetcher, db, processor, notifier, dedup_db):
     if processed_in_this_run > 0:
         logger.info(f"处理并保存了 {processed_in_this_run} 篇新文章。")
     
-    total_processed = sum(processed_article_counts.values())
-    logger.info(f"本周期内已分析文章总数: {total_processed}")
+    _, processed_article = processor.get_stat()
+    logger.info(f"本周期内已分析文章总数: {processed_article}")
     logger.info("--- [任务结束] ---")
 
-def generate_and_send_briefing_task(db, processor, notifier, cost_estimator):
+def generate_and_send_briefing_task(db, processor, notifier, cost_estimator, fetcher, dedup_db):
     """
     The task for generating and sending the scheduled briefing.
     """
-    global processed_article_counts
-    logger.info("--- [任务开始] 正在生成并发送定时简报 ---")
+    logger.info("--- [任务开始] 检查RSS更新并生成定时简报 ---")
+    process_new_articles_task(fetcher, db, processor, dedup_db)
     articles_for_briefing = db.get_unsent_articles_for_briefing()
     if not articles_for_briefing:
         logger.info("没有需要发送的新闻，跳过本次简报。")
@@ -126,7 +82,8 @@ def generate_and_send_briefing_task(db, processor, notifier, cost_estimator):
         return
 
     logger.info(f"正在为 {len(articles_for_briefing)} 篇文章生成宏观分析...")
-    analysis, usage_data = processor.generate_briefing_analysis(articles_for_briefing)
+    analysis = processor.generate_briefing_analysis(articles_for_briefing)
+    usage_data, processed_article_counts = processor.get_stat()
 
     if analysis:
         db.save_usage_stats('briefing_analysis', usage_data["prompt_tokens"], usage_data["completion_tokens"])
@@ -148,9 +105,8 @@ def generate_and_send_briefing_task(db, processor, notifier, cost_estimator):
                 db.mark_article_as_sent(article['id'], 'briefing')
             logger.info("简报已发送，并已更新数据库状态。")
             # Reset the counters
-            logger.info(f"重置周期内文章计数器 (之前的值: {processed_article_counts})")
-            for key in processed_article_counts:
-                processed_article_counts[key] = 0
+            logger.info(f"重置计数器 (之前的值: {processed_article_counts} & {usage_data})")
+            processor.reset_stat()
         else:
             logger.error("简报未成功发送,等待下一次发送。")
     else:
@@ -172,7 +128,7 @@ def delete_old_articles_task(db):
     Deletes articles older than 30 days from the database.
     """
     logger.info("--- [任务开始] 正在删除旧文章 ---")
-    db.delete_old_articles(30)
+    db.delete_old_articles(90)
     logger.info("--- [任务结束] ---")
 
 def delete_old_dedup_links_task(dedup_db):
@@ -195,7 +151,7 @@ def schedule_jobs(scheduler, fetcher, db, processor, notifier, dedup_db, cost_es
         process_new_articles_task,
         'interval',
         minutes=fetch_interval,
-        args=[fetcher, db, processor, notifier, dedup_db],
+        args=[fetcher, db, processor, dedup_db],
         id="process_new_articles" # Add a unique ID
     )
 
@@ -206,7 +162,7 @@ def schedule_jobs(scheduler, fetcher, db, processor, notifier, dedup_db, cost_es
         scheduler.add_job(
             generate_and_send_briefing_task,
             CronTrigger(hour=int(hour), minute=int(minute)),
-            args=[db, processor, notifier, cost_estimator],
+            args=[db, processor, notifier, cost_estimator, fetcher, dedup_db],
             id=f"generate_briefing_{i}" # Add a unique ID
         )
 
@@ -270,9 +226,6 @@ if __name__ == "__main__":
     # Ensure the database is set up before starting
     db.initialize_db()
 
-    # Run startup checks before scheduling tasks
-    run_startup_checks(fetcher)
-
     # Initialize the scheduler
     scheduler = BlockingScheduler(timezone="Asia/Shanghai")
 
@@ -297,7 +250,7 @@ if __name__ == "__main__":
 
     try:
         # Run the tasks once immediately on startup for testing and immediate feedback
-        process_new_articles_task(fetcher, db, processor, notifier, dedup_db)
+        process_new_articles_task(fetcher, db, processor, dedup_db)
         log_db_stats_task(db)
         
         scheduler.start()
