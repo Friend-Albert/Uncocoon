@@ -1,0 +1,22 @@
+# Tests
+tests/
+
+# Documentation
+docs/
+
+# Databases
+data/dedup.db
+data/important.db
+*.db
+
+# Logs
+logs/
+*.log
+
+# Python cache
+__pycache__/
+*.pyc
+
+# IDE settings
+.idea/
+.vscode/
