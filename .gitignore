@@ -3,6 +3,7 @@ tests/
 
 # Documentation
 docs/
+TODO.md
 
 # Databases
 data/dedup.db

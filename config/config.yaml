@@ -4,10 +4,11 @@
 rss_feeds:
   - "https://rss.huxiu.com/"
   - "https://www.chinanews.com.cn/rss/importnews.xml"
+  - "https://www.chinanews.com.cn/rss/china.xml"
   - "https://www.ithome.com/rss/"
   - "http://news.baidu.com/n?cmd=1&class=finannews&tn=rss"
-  - "https://www.solidot.org/index.rss"
-  - "https://feedx.net/rss/thepaper.xml"
+  - "https://36kr.com/feed-newsflash"
+  - "https://36kr.com/feed"
 
 # (可选) 初步筛选的关键词，如果为空则不进行此步骤
 filter_keywords:
@@ -45,8 +46,11 @@ smtp:
   password: "STbSv32bFLuNp6NU"      # For Gmail, use an "App Password"
   sender_email: "18813058416@163.com"
   receiver_email:
-   # - "18813058416@163.com"
+   - "1185548013@qq.com"
    - "1582871082@qq.com"
+   - "zhangrq0930@163.com"
+   - "07122296@alu.cqu.edu.cn"
+   - "13681301769@163.com"
 
 # (可选) 成本估算配置 (美元/每百万token)
 costs:
