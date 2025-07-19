@@ -13,11 +13,17 @@ rss_feeds:
 # (可选) 初步筛选的关键词，如果为空则不进行此步骤
 filter_keywords:
 
-# OpenAI API 配置
-openai:
+# 大语言模型 API 配置
+text_model:
   api_key:  '3eae4d4a-5a97-4dfc-b25a-3440af1fa095'  # !!! IMPORTANT: Replace with your actual key
   base_url:  'https://ark.cn-beijing.volces.com/api/v3' # e.g., "http://localhost:8000/v1" for a local model
-  model: "doubao-seed-1-6-250615"
+  model_name: "doubao-seed-1-6-250615"
+
+# 向量模型 API 配置
+embedding_model:
+  api_key:  '3eae4d4a-5a97-4dfc-b25a-3440af1fa095'  # Can be the same or different from the text model
+  base_url:  'https://ark.cn-beijing.volces.com/api/v3' # Can be the same or different
+  model_name: "doubao-embedding-text-240715" # !!! IMPORTANT: Replace with your actual embedding model name
 
 # 数据库配置
 database:

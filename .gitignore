@@ -1,5 +1,6 @@
 # Tests
 tests/
+test_*.py
 
 # Documentation
 docs/
@@ -9,6 +10,7 @@ TODO.md
 data/dedup.db
 data/important.db
 *.db
+chroma_db/
 
 # Logs
 logs/
