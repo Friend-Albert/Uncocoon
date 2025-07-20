@@ -5,4 +5,4 @@ beautifulsoup4>=4.12.3
 newspaper3k>=0.2.8
 openai>=1.77.0
 apscheduler>=3.11.0
-chromadb>=0.5.0
+lancedb>=0.6.3

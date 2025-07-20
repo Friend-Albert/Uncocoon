@@ -24,10 +24,16 @@ embedding_model:
   api_key:  '3eae4d4a-5a97-4dfc-b25a-3440af1fa095'  # Can be the same or different from the text model
   base_url:  'https://ark.cn-beijing.volces.com/api/v3' # Can be the same or different
   model_name: "doubao-embedding-text-240715" # !!! IMPORTANT: Replace with your actual embedding model name
+  embedding_dim: 2048 # 嵌入向量的维度 (从原生2570维降维)
 
 # 数据库配置
 database:
   path: "./data/important.db"
+
+# LanceDB 向量数据库配置
+lancedb:
+  path: "./lancedb_db"
+  collection_name: "articles"
 
 # 去重数据库配置
 deduplication_db:

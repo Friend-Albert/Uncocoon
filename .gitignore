@@ -10,7 +10,7 @@ TODO.md
 data/dedup.db
 data/important.db
 *.db
-chroma_db/
+lancedb_db/
 
 # Logs
 logs/
