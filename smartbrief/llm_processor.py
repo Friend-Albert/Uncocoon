@@ -28,6 +28,8 @@ class LLMProcessor:
         self.newspaper_config = Config()
         self.newspaper_config.request_timeout = 10
         self.newspaper_config.browser_user_agent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
+        self.newspaper_config.memoize_articles = False
+        self.newspaper_config.fetch_images = False
 
         # stats
         self.total_usage = {"prompt_tokens": 0, "completion_tokens": 0}
@@ -72,6 +74,9 @@ class LLMProcessor:
         """
         处理单篇新闻文章，执行两阶段分析，并返回原文内容。
         """
+        usage = {"prompt_tokens": 0, "completion_tokens": 0}
+        full_content = None
+
         # --- 阶段 1: 快速重要性评估 ---
         try:
             summary_for_stage1 = article['summary'] if len(article['summary']) > 100 else article.get('content', article['summary'])
@@ -84,11 +89,14 @@ class LLMProcessor:
                     {"role": "user", "content": user_prompt_stage1}
                 ],
                 response_format={"type": "json_object"},
+                extra_body={"thinking": {"type": "disabled"}},
                 temperature=0.0
             )
             usage1 = response_stage1.usage
             usage = {"prompt_tokens": usage1.prompt_tokens, "completion_tokens": usage1.completion_tokens}
-            
+            self.total_usage["prompt_tokens"] += usage.get("prompt_tokens", 0)
+            self.total_usage["completion_tokens"] += usage.get("completion_tokens", 0)
+
             result_stage1 = json.loads(response_stage1.choices[0].message.content)
             importance = result_stage1.get("importance")
 
@@ -96,12 +104,18 @@ class LLMProcessor:
                 logger.info(f"{article['title']}-不重要-{usage1.total_tokens} tokens")
                 self.article_stats['ignore'] += 1
                 return None, usage, None
+            
+            if importance == "低":
+                logger.info(f"{article['title']}-低-{usage1.total_tokens} tokens")
+                self.article_stats['low'] += 1
+                full_content = self._fetch_article_content(article['link'])
+                return result_stage1, usage, full_content # 直接返回，不进入第二阶段
 
         except Exception as e:
             logger.error(f"处理文章时出错 (阶段 1): {e}")
             raise LLMConnectionError(f"LLM API call failed during stage 1: {e}")
 
-        # --- 阶段 2: 深度分析与摘要 ---
+        # --- 阶段 2: 深度分析与摘要 (仅限 高/中 重要性) ---
         try:
             full_content = self._fetch_article_content(article['link'])
             content_for_stage2 = full_content if full_content else article['summary']
@@ -120,9 +134,11 @@ class LLMProcessor:
             usage2 = response_stage2.usage
             usage["prompt_tokens"] += usage2.prompt_tokens
             usage["completion_tokens"] += usage2.completion_tokens
+            self.total_usage["prompt_tokens"] += usage2.prompt_tokens
+            self.total_usage["completion_tokens"] += usage2.completion_tokens
             
             final_result = json.loads(response_stage2.choices[0].message.content)
-            final_importance = final_result.get("importance", "low").lower()
+            final_importance = final_result.get("importance", "中").lower() # 默认是中
             
             if final_importance in self.article_stats:
                 self.article_stats[final_importance] += 1
@@ -131,6 +147,10 @@ class LLMProcessor:
 
         except Exception as e:
             logger.error(f"处理文章时出错 (阶段 2): {e}")
+            # Fallback: 如果第二阶段失败，使用第一阶段的结果，但标记为它原有的等级（高或中）
+            original_importance = importance.lower()
+            if original_importance in self.article_stats:
+                self.article_stats[original_importance] += 1
             return result_stage1, usage, full_content
 
     def get_embedding(self, text: str) -> Optional[List[float]]:

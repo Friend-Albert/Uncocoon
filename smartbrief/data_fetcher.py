@@ -5,7 +5,7 @@ import requests
 import re
 from datetime import datetime
 from time import mktime
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 
 # Import the shared logger
 from smartbrief.logger_config import logger
@@ -75,7 +75,7 @@ class DataFetcher:
         # 检查是否有任何一个关键词（同样转为小写）出现在小写的文章内容中
         return any(keyword.lower() in content_lower for keyword in filter_keywords)
 
-    def check_feeds(self) -> (List[str], List[str]):
+    def check_feeds(self) -> Tuple[List[str], List[str]]:
         """
         Verifies the availability of all configured RSS feeds.
 
@@ -164,7 +164,7 @@ class DataFetcher:
                 feed = feedparser.parse(content)
                 
                 if feed.bozo:
-                    logger.warning(f"RSS 源 {feed_url} 格式不规范 (bozo error): {feed.bozo_exception}")
+                    logger.info(f"RSS 源 {feed_url} 格式不规范 (bozo error): {feed.bozo_exception}")
 
                 vaild_article = 0
                 for entry in feed.entries:
@@ -203,7 +203,7 @@ class DataFetcher:
                     }
                     vaild_article += 1
                     all_new_articles.append(article)
-                logger.info(f"源: {feed.feed.get('title', feed_url)}处理完毕, 共获取{vaild_article}篇通过过滤的文章")
+                logger.debug(f"源: {feed.feed.get('title', feed_url)}处理完毕, 共获取{vaild_article}篇通过过滤的文章")
 
             except Exception as e:
                 # 如果在处理某个 RSS 源时发生任何预料之外的错误，则打印错误信息并继续处理下一个源

@@ -58,21 +58,20 @@ def process_new_articles_task(fetcher: DataFetcher, db: Database, processor: LLM
             # 3. 如果LLM认为文章有价值，则保存并向量化
             if llm_result:
                 total_tokens = usage_data.get("prompt_tokens", 0) + usage_data.get("completion_tokens", 0)
-                logger.info(f"{article['title']}-{llm_result.get('importance')}-{total_tokens} tokens")
                 
                 # 使用新的事务性方法保存文章元数据和原文
                 article_id = db.save_processed_article(article, llm_result, usage_data, full_content)
                 
                 if article_id:
                     processed_in_this_run += 1
-                    logger.info(f"文章已存入数据库, ID: {article_id}")
+                    logger.info(f"{article['title']}-{llm_result.get('importance')}-{total_tokens} tokens-LanceDB_ID{article_id}")
                     
                     # 4. 在文章成功保存后，进行向量化
                     summary_for_embedding = llm_result.get('summary')
                     if summary_for_embedding:
                         vector_store.add_article(article_id, summary_for_embedding)
                 else:
-                    logger.warning(f"无法保存文章数据 (可能已存在): {article['link']}")
+                    logger.warning(f"{article['title']}-{llm_result.get('importance')}-{total_tokens} tokens-保存失败")
 
         except LLMConnectionError as e:
             logger.error(f"LLM连接错误，跳过文章: {article['title']} - {e}")
