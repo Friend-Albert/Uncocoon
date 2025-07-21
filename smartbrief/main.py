@@ -21,8 +21,8 @@ from smartbrief.config import config_manager
 class CostEstimator:
     def calculate_cost(self, prompt_tokens: int, completion_tokens: int) -> float:
         costs = config_manager.get("costs", {})
-        openai_config = config_manager.get("openai", {})
-        model = openai_config.get("model")
+        llm_config = config_manager.get("text_model", {})
+        model = llm_config.get("model_name")
 
         if not model or model not in costs:
             return 0.0
@@ -209,8 +209,6 @@ if __name__ == "__main__":
     vector_store = VectorStore() # <-- 初始化
     notifier = Notifier()
     cost_estimator = CostEstimator()
-
-    db.initialize_db()
 
     scheduler = BlockingScheduler(timezone="Asia/Shanghai")
 

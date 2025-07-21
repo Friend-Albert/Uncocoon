@@ -140,8 +140,10 @@ class LLMProcessor:
             final_result = json.loads(response_stage2.choices[0].message.content)
             final_importance = final_result.get("importance", "中").lower() # 默认是中
             
-            if final_importance in self.article_stats:
-                self.article_stats[final_importance] += 1
+            if final_importance == "高":
+                self.article_stats['high'] += 1
+            elif final_importance == "中":
+                self.article_stats['medium'] += 1
             
             return final_result, usage, full_content
 

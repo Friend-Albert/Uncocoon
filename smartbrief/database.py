@@ -4,6 +4,7 @@ import sqlite3
 import json
 from typing import List, Dict, Any, Optional
 from datetime import datetime, timedelta
+import os
 
 # Import the shared logger
 from smartbrief.logger_config import logger
@@ -16,11 +17,26 @@ class Database:
 
     def __init__(self):
         """
-        初始化 Database 实例。
+        初始化 Database 实例，并确保数据库已初始化。
         """
         db_config = config_manager.get("database", {})
         self.db_path = db_config.get("path", "smartbrief.db")
+        
+        # 检查数据库文件是否存在
+        db_existed = os.path.exists(self.db_path)
+
+        # 确保数据库文件所在的目录存在
+        db_dir = os.path.dirname(self.db_path)
+        if db_dir and not os.path.exists(db_dir):
+            os.makedirs(db_dir)
+            logger.info(f"数据库目录不存在，已创建: {db_dir}")
+            
         self._create_connection()
+
+        # 如果数据库是新创建的，则初始化表结构
+        if not db_existed:
+            logger.info(f"数据库文件不存在，正在初始化表结构: {self.db_path}")
+            self.initialize_db()
 
     def _create_connection(self):
         """

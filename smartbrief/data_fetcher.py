@@ -118,8 +118,9 @@ class DataFetcher:
         从所有配置的 RSS 源中获取新文章，并应用关键词过滤器。
 
         此方法会遍历所有 RSS 源，解析它们，提取每篇文章的关键信息，
-        并通过过滤器进行筛选。去重逻辑由主调度模块结合数据库完成，
-        本模块只负责获取和初步过滤。
+        并通过过滤器进行筛选。它会执行两层去重：
+        1. 本次运行内的去重，防止不同源的同一篇文章被重复获取。
+        2. 基于短期数据库的去重，防止近期已处理过的文章被再次获取。
 
         Returns:
             List[Dict[str, Any]]: 一个包含新文章的列表。每个文章是一个字典，
@@ -127,6 +128,7 @@ class DataFetcher:
                                            'content': str, 'published_date': datetime}
         """
         all_new_articles: List[Dict[str, Any]] = []
+        links_in_this_run: set[str] = set() # 用于跟踪本次运行中已遇到的链接
         # Use the session-specific list if it has been set by startup checks,
         # otherwise use the list from the config file.
         feeds_to_fetch = self.session_rss_feeds if self.session_rss_feeds is not None else config_manager.get("rss_feeds", [])
@@ -171,6 +173,11 @@ class DataFetcher:
                     # --- 1. 提取并清洗核心信息 ---
                     title = self._clean_html_content(entry.get("title", "N/A"))
                     link = entry.get("link", "")
+
+                    # 如果链接为空，则跳过
+                    if not link:
+                        continue
+                        
                     summary = self._clean_html_content(entry.get("summary", ""))
                     content = self._clean_html_content(entry.get("description", summary))
 
@@ -188,9 +195,14 @@ class DataFetcher:
                         logger.info(f"文章不含关键词，跳过: {title}")
                         continue
 
-                    # --- 4. 去重检查 ---
+                    # --- 4. 去重检查 (两阶段) ---
+                    # 阶段一: 检查本次运行中是否已见过该链接
+                    if link in links_in_this_run:
+                        logger.debug(f"文章在本次运行中已存在，跳过: {title}")
+                        continue
+                    # 阶段二: 检查短期去重数据库
                     if self.deduplication_db.link_exists(link):
-                        logger.debug(f"文章已存在，跳过: {title}")
+                        logger.debug(f"文章已存在于去重数据库中，跳过: {title}")
                         continue
                     
                     # --- 5. 格式化并添加到结果列表 ---
@@ -203,6 +215,7 @@ class DataFetcher:
                     }
                     vaild_article += 1
                     all_new_articles.append(article)
+                    links_in_this_run.add(link) # 将新链接添加到本次运行的集合中
                 logger.debug(f"源: {feed.feed.get('title', feed_url)}处理完毕, 共获取{vaild_article}篇通过过滤的文章")
 
             except Exception as e:

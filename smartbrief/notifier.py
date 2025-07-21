@@ -153,9 +153,8 @@ class Notifier:
 
         # --- 构建统计信息字符串 ---
         total_processed = sum(processed_article_counts.values())
-        counts_detail = f"高: {processed_article_counts.get('high', 0)}, 中: {processed_article_counts.get('med', 0)}, 低: {processed_article_counts.get('low', 0)}, 不重要: {processed_article_counts.get('ignore', 0)}"
-        processed_counts_str = f"本周期内共分析了 **{total_processed}** 篇文章 ({counts_detail})。"
-        processed_counts_html_str = f"本周期内共分析了 <b>{total_processed}</b> 篇文章 ({counts_detail})。"
+        processed_counts_str = f"本周期内共分析了 **{total_processed}** 篇文章 ({processed_article_counts})。"
+        processed_counts_html_str = f"本周期内共分析了 <b>{total_processed}</b> 篇文章 ({processed_article_counts})。"
 
         # --- 构建 HTML 内容 ---
         html = f"""
