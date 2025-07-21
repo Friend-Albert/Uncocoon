@@ -6,7 +6,7 @@ from typing import List, Dict, Any, Optional
 from datetime import datetime, timedelta
 import os
 
-# Import the shared logger
+# 导入共享的 logger
 from smartbrief.logger_config import logger
 from smartbrief.config import config_manager
 
@@ -96,7 +96,7 @@ class Database:
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         topic TEXT NOT NULL,
                         report_content TEXT NOT NULL,
-                        source_article_ids TEXT NOT NULL, -- Stored as a JSON string
+                        source_article_ids TEXT NOT NULL, -- 存储为 JSON 字符串
                         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
                     )
                 """)
@@ -148,7 +148,7 @@ class Database:
                 ))
                 article_id = cursor.lastrowid
                 if not article_id:
-                    raise sqlite3.Error("Failed to get last row ID after insert.")
+                    raise sqlite3.Error("插入后获取最后一行ID失败。")
                 if full_content:
                     cursor.execute(sql_contents, (article_id, full_content))
             return article_id

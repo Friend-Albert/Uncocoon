@@ -6,13 +6,13 @@ from newspaper import Article, Config
 from typing import List, Dict, Any, Optional, Tuple
 import os
 
-# Import the shared logger
+# 导入共享的 logger
 from smartbrief.logger_config import logger
 from smartbrief.config import config_manager
 
-# Custom Exception for LLM related errors
+# LLM 相关错误的自定义异常
 class LLMConnectionError(Exception):
-    """Custom exception for failures in connecting to or using the LLM API."""
+    """连接或使用 LLM API 失败的自定义异常。"""
     pass
 
 class LLMProcessor:
@@ -24,35 +24,35 @@ class LLMProcessor:
         """
         初始化 LLMProcessor 实例。
         """
-        # Configure newspaper
+        # 配置 newspaper
         self.newspaper_config = Config()
         self.newspaper_config.request_timeout = 10
         self.newspaper_config.browser_user_agent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
         self.newspaper_config.memoize_articles = False
         self.newspaper_config.fetch_images = False
 
-        # stats
+        # 统计信息
         self.total_usage = {"prompt_tokens": 0, "completion_tokens": 0}
         self.article_stats = {'ignore':0, 'low':0, 'medium':0, 'high':0}
         
-        # Load prompts
+        # 加载提示
         self.system_prompt_stage1 = self._load_prompt("system_prompt_stage1.txt")
         self.system_prompt_stage2 = self._load_prompt("system_prompt_stage2.txt")
         self.system_prompt_briefing = self._load_prompt("system_prompt_briefing.txt")
 
-        # Setup Text Model client
+        # 设置文本模型客户端
         text_model_config = config_manager.get("text_model", {})
         self.api_key = text_model_config.get("api_key")
         self.model_name = text_model_config.get("model_name")
         self.base_url = text_model_config.get("base_url")
 
         if not self.api_key or not self.base_url or not self.model_name:
-            raise LLMConnectionError("Text model配置不完整 (api_key, base_url, model_name)。")
+            raise LLMConnectionError("文本模型配置不完整 (api_key, base_url, model_name)。")
 
         self.client = openai.OpenAI(api_key=self.api_key, base_url=self.base_url)
 
     def _load_prompt(self, file_name: str) -> str:
-        """Loads a prompt from the prompts directory."""
+        """从 prompts 目录加载提示。"""
         prompt_path = os.path.join(os.path.dirname(__file__), "prompts", file_name)
         with open(prompt_path, "r", encoding="utf-8") as f:
             return f.read()
@@ -113,7 +113,7 @@ class LLMProcessor:
 
         except Exception as e:
             logger.error(f"处理文章时出错 (阶段 1): {e}")
-            raise LLMConnectionError(f"LLM API call failed during stage 1: {e}")
+            raise LLMConnectionError(f"LLM API 调用在阶段 1 失败: {e}")
 
         # --- 阶段 2: 深度分析与摘要 (仅限 高/中 重要性) ---
         try:
@@ -149,7 +149,7 @@ class LLMProcessor:
 
         except Exception as e:
             logger.error(f"处理文章时出错 (阶段 2): {e}")
-            # Fallback: 如果第二阶段失败，使用第一阶段的结果，但标记为它原有的等级（高或中）
+            # 回退：如果第二阶段失败，使用第一阶段的结果，但标记为它原有的等级（高或中）
             original_importance = importance.lower()
             if original_importance in self.article_stats:
                 self.article_stats[original_importance] += 1
@@ -163,7 +163,7 @@ class LLMProcessor:
             embedding_config = config_manager.get("embedding_model", {})
             model_name = embedding_config.get("model_name")
             if not model_name:
-                raise LLMConnectionError("Embedding model name 未在配置中找到。")
+                raise LLMConnectionError("Embedding 模型名称未在配置中找到。")
 
             response = self.client.embeddings.create(
                 input=[text],

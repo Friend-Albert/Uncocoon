@@ -6,36 +6,36 @@ from smartbrief.logger_config import logger
 
 class ConfigManager:
     """
-    Manages loading, accessing, and reloading the application's configuration.
+    管理应用程序配置的加载、访问和重新加载。
     """
     def __init__(self, path="config/config.yaml"):
         self.path = path
         self.config = {}
         self.last_mtime = -1
-        # Initial load. old_config is empty so all keys will be logged as 'added'
+        # 初始加载。old_config为空，因此所有键都将被记录为“已添加”
         self.reload_if_changed(is_initial_load=True)
 
     def _get_mtime(self) -> float:
-        """Get the last modification time of the config file."""
+        """获取配置文件的最后修改时间。"""
         try:
             return os.path.getmtime(self.path)
         except FileNotFoundError:
             return -1
 
     def _load(self) -> Dict[str, Any]:
-        """Load the config file."""
+        """加载配置文件。"""
         try:
             with open(self.path, 'r', encoding='utf-8') as f:
                 return yaml.safe_load(f) or {}
         except FileNotFoundError:
-            logger.error(f"Config file not found at: {self.path}")
+            logger.error(f"配置文件未找到: {self.path}")
             return self.config if self.config else {}
         except Exception as e:
-            logger.error(f"Error loading config file: {e}")
+            logger.error(f"加载配置文件时出错: {e}")
             return self.config if self.config else {}
 
     def _log_config_changes(self, old_config: Dict, new_config: Dict, prefix=""):
-        """Recursively compares two config dicts and logs the differences."""
+        """递归比较两个配置字典并记录差异。"""
         old_keys = set(old_config.keys())
         new_keys = set(new_config.keys())
         sensitive_keys = ['api_key', 'password']
@@ -63,27 +63,27 @@ class ConfigManager:
                     logger.info(f"配置变更: '{full_key_path}' 的值从 '{old_val}' 更新为 '{new_val}'")
 
     def get(self, key: str, default: Any = None) -> Any:
-        """Get a specific value from the configuration."""
+        """从配置中获取特定值。"""
         return self.config.get(key, default)
 
     def get_full_config(self) -> Dict[str, Any]:
-        """Return the entire configuration dictionary."""
+        """返回整个配置字典。"""
         return self.config
 
     def reload_if_changed(self, is_initial_load: bool = False) -> bool:
         """
-        Reload the configuration if the file has been modified.
-        Returns True if the config was reloaded, False otherwise.
+        如果文件已被修改，则重新加载配置。
+        如果配置已重新加载，则返回True，否则返回False。
         """
         current_mtime = self._get_mtime()
         if current_mtime == -1:
-            if self.last_mtime != -1: # Only log warning if it was found before
-                logger.warning(f"Config file {self.path} not found. Using last known/default config.")
+            if self.last_mtime != -1: # 仅在之前找到过文件时才记录警告
+                logger.warning(f"未找到配置文件 {self.path}。使用上一次已知/默认配置。")
             return False
 
         if current_mtime > self.last_mtime:
             if not is_initial_load:
-                logger.info(f"Config file {self.path} has changed. Reloading...")
+                logger.info(f"配置文件 {self.path} 已更改。正在重新加载...")
             
             old_config = self.config
             new_config = self._load()
@@ -94,9 +94,9 @@ class ConfigManager:
             self.config = new_config
             self.last_mtime = current_mtime
             if not is_initial_load:
-                logger.debug("Configuration reloaded successfully.")
+                logger.debug("配置已成功重新加载。")
             return True
         return False
 
-# Create a global instance of the ConfigManager to be used throughout the application
+# 创建一个全局ConfigManager实例，供整个应用程序使用
 config_manager = ConfigManager()

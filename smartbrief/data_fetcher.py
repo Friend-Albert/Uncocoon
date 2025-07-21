@@ -7,7 +7,7 @@ from datetime import datetime
 from time import mktime
 from typing import List, Dict, Any, Optional, Tuple
 
-# Import the shared logger
+# 导入共享的 logger
 from smartbrief.logger_config import logger
 from smartbrief.config import config_manager
 
@@ -27,7 +27,7 @@ class DataFetcher:
             deduplication_db (Any): DeduplicationDB 实例，用于检查文章链接是否已存在。
         """
         self.deduplication_db = deduplication_db
-        # This list can be temporarily overwritten by the startup check
+        # 此列表可由启动检查临时覆盖
         self.session_rss_feeds: Optional[List[str]] = None
 
     def _clean_html_content(self, html_text: str) -> str:
@@ -77,10 +77,10 @@ class DataFetcher:
 
     def check_feeds(self) -> Tuple[List[str], List[str]]:
         """
-        Verifies the availability of all configured RSS feeds.
+        验证所有配置的 RSS 源的可用性。
 
         Returns:
-            A tuple containing two lists: (successful_feeds, failed_feeds)
+            一个包含两个列表的元组: (successful_feeds, failed_feeds)
         """
         successful_feeds = []
         failed_feeds = []
@@ -88,13 +88,13 @@ class DataFetcher:
         logger.info(f"开始检查 {len(rss_feeds)} 个 RSS 源的可用性...")
         for feed_url in rss_feeds:
             try:
-                # We just need to see if we can parse it, no need to process entries
+                # 我们只需要看是否能解析它，不需要处理条目
                 response = requests.get(feed_url, timeout=10)
-                response.raise_for_status()  # Check for HTTP errors
+                response.raise_for_status()  # 检查 HTTP 错误
 
                 content = response.content.decode(response.encoding or 'utf-8', errors='ignore')
 
-                # Pre-process: replace common non-standard HTML entities
+                # 预处理：替换常见的非标准 HTML 实体
                 content = re.sub(r'&nbsp;', ' ', content, flags=re.IGNORECASE)
                 content = re.sub(r'&amp;', '&', content, flags=re.IGNORECASE)
                 content = re.sub(r'&lt;', '<', content, flags=re.IGNORECASE)
@@ -105,8 +105,8 @@ class DataFetcher:
 
                 feed = feedparser.parse(content)
                 if feed.bozo:
-                    # feed.bozo is true if the feed is not well-formed
-                    logger.warning(f"RSS {feed_url} is not well-formed: {feed.bozo_exception}")
+                    # 如果 feed 格式不正确，feed.bozo 为 true
+                    logger.warning(f"RSS 源 {feed_url} 格式不正确: {feed.bozo_exception}")
                 successful_feeds.append(feed_url)
             except Exception as e:
                 logger.warning(f"检查 RSS 源失败: {feed_url} - 错误: {e}")
@@ -129,8 +129,8 @@ class DataFetcher:
         """
         all_new_articles: List[Dict[str, Any]] = []
         links_in_this_run: set[str] = set() # 用于跟踪本次运行中已遇到的链接
-        # Use the session-specific list if it has been set by startup checks,
-        # otherwise use the list from the config file.
+        # 如果已由启动检查设置，则使用会话特定的列表，
+        # 否则使用配置文件中的列表。
         feeds_to_fetch = self.session_rss_feeds if self.session_rss_feeds is not None else config_manager.get("rss_feeds", [])
         logger.info(f"开始从 {len(feeds_to_fetch)} 个 RSS 源获取文章...")
 
@@ -210,7 +210,7 @@ class DataFetcher:
                         "title": title,
                         "link": link,
                         "summary": summary,
-                        "content": entry.get("description", summary),  # Use description, fallback to summary
+                        "content": entry.get("description", summary),  # 使用 description，回退到 summary
                         "published_date": published_date
                     }
                     vaild_article += 1

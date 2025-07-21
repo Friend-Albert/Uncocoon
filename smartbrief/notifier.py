@@ -3,6 +3,7 @@
 import smtplib
 import time
 import os
+import json
 from datetime import datetime
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
@@ -81,68 +82,42 @@ class Notifier:
             logger.error(f"发送邮件时出错: {e}")
             return False
 
-    def _save_briefing(self, content: str, file_format: str):
+    def _save_briefing_as_json(self, briefing_data: Dict[str, Any]):
         """
-        将简报内容保存到本地文件。
+        将结构化的简报数据保存为 JSON 文件。
         """
-        now = datetime.now()
-        year = now.strftime("%Y")
-        month = now.strftime("%m")
-        day = now.strftime("%d")
-        send_time = now.strftime("%H%M%S")
-        
-        file_name = f"{month}-{day}-{send_time}.{file_format}"
-        
-        dir_path = os.path.join("brief", year, month)
-        
         try:
+            now = datetime.fromisoformat(briefing_data["generation_date"])
+            year = now.strftime("%Y")
+            month = now.strftime("%m")
+            day = now.strftime("%d")
+            time_str = now.strftime("%H%M%S")
+
+            dir_path = os.path.join("brief", year, month)
             os.makedirs(dir_path, exist_ok=True)
+
+            file_name = f"{month}-{day}-{time_str}.json"
             file_path = os.path.join(dir_path, file_name)
-            with open(file_path, "w", encoding="utf-8") as f:
-                f.write(content)
-            logger.info(f"简报已成功保存到文件: {file_path}")
+            
+            with open(file_path, 'w', encoding='utf-8') as f:
+                json.dump(briefing_data, f, ensure_ascii=False, indent=2)
+            
+            logger.info(f"简报已成功保存至 {file_path}")
         except Exception as e:
-            logger.error(f"保存简报到文件时出错: {e}")
+            logger.error(f"保存简报JSON文件时发生错误: {e}", exc_info=True)
 
-    def _generate_markdown_briefing(self, analysis: Dict[str, Any], articles: List[Dict[str, Any]], total_tokens: int, estimated_cost: float, today_str: str, processed_counts_str: str) -> str:
-        """
-        生成 Markdown 格式的简报内容。
-        """
-        markdown = f"# 科技财经简报 - {today_str}\n\n"
-        
-        markdown += "## 本期时事简评\n"
-        markdown += f"{analysis.get('review', 'N/A')}\n\n"
-        
-        markdown += "## 未来关注点\n"
-        for point in analysis.get('focus_points', []):
-            markdown += f"* **{point.get('point', '')}**: {point.get('reason', '')}\n"
-        markdown += "\n"
-        
-        markdown += "## 新闻精选\n"
-        sorted_articles = sorted(articles, key=lambda x: ('High', 'Medium', 'Low').index(x.get('importance', 'Low')))
-        for article in sorted_articles:
-            markdown += f"### {article['title']}\n"
-            markdown += f"**重要性:** {article.get('importance', 'N/A')}\n\n"
-            markdown += f"**简介:** {article['summary']}\n\n"
-            markdown += f"[阅读原文]({article['link']})\n\n"
-        
-        markdown += "---\n"
-        markdown += f"{processed_counts_str}\n"
-        markdown += f"本次简报生成消耗：总计 **{total_tokens}** tokens，预估花费 **${estimated_cost:.4f}**。\n"
-        
-        return markdown
-
-    def send_scheduled_briefing(self, analysis: Dict[str, Any], articles: List[Dict[str, Any]], total_tokens: int, estimated_cost: float, processed_article_counts: Dict[str, int]):
+    def send_scheduled_briefing(self, analysis: Dict[str, Any], articles: List[Dict[str, Any]], usage_data: Dict[str, int], estimated_cost: float, processed_article_counts: Dict[str, int], importance_score: int):
         """
         格式化并发送每日的定时简报，并带有重试机制。
-        成功发送后，将简报保存到本地文件。
+        成功发送后，将简报的核心数据保存为 JSON 文件。
 
         Args:
             analysis (Dict[str, Any]): 包含 'review' 和 'focus_points' 的宏观分析。
             articles (List[Dict[str, Any]]): 要包含在简报中的新闻列表。
-            total_tokens (int): 本次简报生成消耗的总 token 数。
+            usage_data (Dict[str, int]): 包含 prompt 和 completion token 数的字典。
             estimated_cost (float): 本次简报生成的预估花费。
             processed_article_counts (Dict[str, int]): 本周期内按重要性分类的文章计数字典。
+            importance_score (int): 计算出的简报重要性总分。
         
         Returns:
             bool: 如果邮件发送成功，返回 True，否则返回 False。
@@ -150,6 +125,7 @@ class Notifier:
         now = datetime.now()
         today_str = now.strftime("%Y-%m-%d")
         subject = f"科技财经简报 - {today_str}"
+        total_tokens = usage_data.get("prompt_tokens", 0) + usage_data.get("completion_tokens", 0)
 
         # --- 构建统计信息字符串 ---
         total_processed = sum(processed_article_counts.values())
@@ -213,13 +189,20 @@ class Notifier:
         </html>
         """
 
-        # --- 生成 Markdown 内容 ---
-        markdown = self._generate_markdown_briefing(analysis, articles, total_tokens, estimated_cost, today_str, processed_counts_str)
-
         max_retries = 3
         for attempt in range(max_retries):
             if self._send_email(subject, html):
-                self._save_briefing(markdown, "md")
+                # 邮件发送成功后，保存JSON文件
+                briefing_data = {
+                    "generation_date": now.isoformat(),
+                    "importance_score": importance_score,
+                    "token_usage": {
+                        "prompt_tokens": usage_data.get("prompt_tokens", 0),
+                        "completion_tokens": usage_data.get("completion_tokens", 0)
+                    },
+                    "briefing": analysis
+                }
+                self._save_briefing_as_json(briefing_data)
                 return True
             if attempt < max_retries - 1:
                 # 使用指数退避策略

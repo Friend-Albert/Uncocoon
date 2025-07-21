@@ -108,3 +108,43 @@ class VectorStore:
         except Exception as e:
             logger.error(f"在LanceDB中查询相似文章时出错: {e}")
             return []
+
+    def add_briefing(self, briefing_data: dict):
+        """
+        将简报的核心内容向量化并连同元数据存入一个新的LanceDB表。
+        """
+        try:
+            briefing_table_name = "briefings"
+            
+            # 组合核心内容用于向量化
+            focus_points_str = "\n".join([f"- {p.get('point', '')}: {p.get('reason', '')}" for p in briefing_data['briefing'].get('focus_points', [])])
+            content_for_embedding = f"时事简评: {briefing_data['briefing']['review']}\n\n未来关注点:\n{focus_points_str}"
+            
+            # 生成向量
+            vector = self.get_embedding(content_for_embedding)
+            
+            # 准备要插入的数据
+            data_to_add = {
+                "vector": vector,
+                "generation_date": pd.to_datetime(briefing_data["generation_date"]),
+                "importance_score": briefing_data["importance_score"],
+                "token_usage_prompt": briefing_data["token_usage"]["prompt_tokens"],
+                "token_usage_completion": briefing_data["token_usage"]["completion_tokens"],
+                "briefing_summary": briefing_data['briefing']['review'],
+                "briefing_focus": focus_points_str
+            }
+
+            # 获取或创建简报表
+            try:
+                briefing_table = self.db.open_table(briefing_table_name)
+            except ValueError:
+                # 定义一个灵活的schema，因为我们不知道所有字段的类型
+                briefing_table = self.db.create_table(briefing_table_name, [data_to_add], mode="overwrite")
+                logger.info(f"成功创建新的LanceDB表: '{briefing_table_name}'")
+
+            # 添加数据
+            briefing_table.add([data_to_add])
+            logger.info(f"简报已成功存入LanceDB表 '{briefing_table_name}'。")
+
+        except Exception as e:
+            logger.error(f"向LanceDB添加简报时出错: {e}", exc_info=True)
