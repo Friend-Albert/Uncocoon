@@ -16,6 +16,7 @@ brief/
 # Python cache
 __pycache__/
 *.pyc
+.coverage
 
 # IDE settings
 .idea/

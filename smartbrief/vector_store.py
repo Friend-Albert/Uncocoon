@@ -163,15 +163,16 @@ class VectorStore:
             # 获取或创建简报表
             try:
                 briefing_table = self.db.open_table(briefing_table_name)
+                briefing_table.add([data_to_add])
             except ValueError:
                 # 定义一个灵活的schema，因为我们不知道所有字段的类型
-                briefing_table = self.db.create_table(
+                self.db.create_table(
                     briefing_table_name, [data_to_add], mode="overwrite"
                 )
-                logger.info(f"成功创建新的LanceDB表: '{briefing_table_name}'")
+                logger.info(
+                    f"成功创建新的LanceDB表并写入初始数据: '{briefing_table_name}'"
+                )
 
-            # 添加数据
-            briefing_table.add([data_to_add])
             logger.info(f"简报已成功存入LanceDB表 '{briefing_table_name}'。")
 
         except Exception as e:
