@@ -54,9 +54,7 @@ class Notifier:
 
         # Ensure receiver_email is a list
         receivers = (
-            receiver_email
-            if isinstance(receiver_email, list)
-            else [receiver_email]
+            receiver_email if isinstance(receiver_email, list) else [receiver_email]
         )
         if not receivers:
             logger.error("收件人列表为空，无法发送邮件。")
@@ -84,9 +82,7 @@ class Notifier:
                     server.starttls()  # 启用安全传输模式
                     server.login(username, password)
                     server.sendmail(sender_email, receivers, message.as_string())
-            logger.info(
-                f"邮件已成功发送至 {len(receivers)} 个收件人，主题: {subject}"
-            )
+            logger.info(f"邮件已成功发送至 {len(receivers)} 个收件人，主题: {subject}")
             return True
         except Exception as e:
             logger.error(f"发送邮件时出错: {e}")
@@ -182,7 +178,7 @@ class Notifier:
 
             <div class="review">
                 <h2>本期时事简评</h2>
-                <p>{analysis.get('review', 'N/A')}</p>
+                <p>{analysis.get("review", "N/A")}</p>
             </div>
 
             <div class="focus">
@@ -191,8 +187,7 @@ class Notifier:
         """
         for point in analysis.get("focus_points", []):
             html += (
-                f"<li><b>{point.get('point', '')}</b>: "
-                f"{point.get('reason', '')}</li>"
+                f"<li><b>{point.get('point', '')}</b>: {point.get('reason', '')}</li>"
             )
         html += """
                 </ul>
@@ -205,9 +200,9 @@ class Notifier:
             importance_class = article.get("importance", "low").lower()
             html += f"""
                 <div class="article {importance_class}">
-                    <h3>{article['title']}</h3>
-                    <p><b>简介:</b> {article['summary']}</p>
-                    <p><a href=\"{article['link']}\">阅读原文</a></p>
+                    <h3>{article["title"]}</h3>
+                    <p><b>简介:</b> {article["summary"]}</p>
+                    <p><a href=\"{article["link"]}\">阅读原文</a></p>
                 </div>
             """
         html += f"""
@@ -230,9 +225,7 @@ class Notifier:
                     "importance_score": importance_score,
                     "token_usage": {
                         "prompt_tokens": usage_data.get("prompt_tokens", 0),
-                        "completion_tokens": usage_data.get(
-                            "completion_tokens", 0
-                        ),
+                        "completion_tokens": usage_data.get("completion_tokens", 0),
                     },
                     "briefing": analysis,
                 }

@@ -15,6 +15,7 @@ def run_agent():
     agent = SmartBriefAgent()
     agent.run()
 
+
 if __name__ == "__main__":
     # 1. 创建并启动 Agent 子进程
     logger.info("主进程：准备启动 Agent 子进程...")

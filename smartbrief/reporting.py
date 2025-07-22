@@ -30,22 +30,17 @@ class Reporting:
         """从 prompts 目录加载提示词。"""
         import os
 
-        prompt_path = os.path.join(
-            os.path.dirname(__file__), "prompts", file_name
-        )
+        prompt_path = os.path.join(os.path.dirname(__file__), "prompts", file_name)
         try:
             with open(prompt_path, "r", encoding="utf-8") as f:
                 return f.read()
         except FileNotFoundError:
             logger.error(f"报告生成提示词文件未找到: {prompt_path}")
             return (
-                "You are a helpful assistant. "
-                "Please summarize the following content."
+                "You are a helpful assistant. Please summarize the following content."
             )
 
-    def generate_topic_report(
-        self, topic: str, n_articles: int = 5
-    ) -> Optional[str]:
+    def generate_topic_report(self, topic: str, n_articles: int = 5) -> Optional[str]:
         """
         生成关于特定主题的综合分析报告，并将其存入数据库。
         """
@@ -60,9 +55,7 @@ class Reporting:
             return "未能找到与该主题相关的已分析文章。"
 
         # 2. 增强 (Augment)
-        articles_with_content = self.db.get_articles_with_content(
-            similar_article_ids
-        )
+        articles_with_content = self.db.get_articles_with_content(similar_article_ids)
         if not articles_with_content:
             logger.error("无法从数据库中获取文章内容，即使已找到相关ID。")
             return None
@@ -70,8 +63,8 @@ class Reporting:
         context_str = ""
         for article in articles_with_content:
             context_str += (
-                f'''<article>\n<title>{article["title"]}</title>\n'''
-                f'''<summary>{article["summary"]}</summary>\n'''
+                f"""<article>\n<title>{article["title"]}</title>\n"""
+                f"""<summary>{article["summary"]}</summary>\n"""
             )
             content = article.get("full_content") or article["summary"]
             context_str += f"<content>{content}</content>\n</article>\n\n"
@@ -99,9 +92,7 @@ class Reporting:
             logger.info(f"成功为主题 '{topic}' 生成报告。")
 
             # 4. 存储 (Store)
-            report_id = self.db.save_analysis_report(
-                topic, report, similar_article_ids
-            )
+            report_id = self.db.save_analysis_report(topic, report, similar_article_ids)
             if report_id:
                 logger.info(f"报告已成功存入数据库, ID: {report_id}")
             else:

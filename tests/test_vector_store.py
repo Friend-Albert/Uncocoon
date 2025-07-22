@@ -34,7 +34,7 @@ def test_vector_store_operations(tmp_path, monkeypatch):
         "api_key": "fake_api_key",
         "base_url": "http://fake-url.com",
         "model_name": "fake-model",
-        "embedding_dim": 10, # 必须与 fake_embedding 的维度匹配
+        "embedding_dim": 10,  # 必须与 fake_embedding 的维度匹配
     }
 
     # 模拟 OpenAI 客户端

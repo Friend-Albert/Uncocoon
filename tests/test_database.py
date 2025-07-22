@@ -75,9 +75,7 @@ def test_database_operations(tmp_path):
         "link": "http://example.com/old",
         "published_date": datetime.now() - timedelta(days=5),
     }
-    db.save_processed_article(
-        article_data_2, llm_result_1, usage_data_1, "Old content"
-    )
+    db.save_processed_article(article_data_2, llm_result_1, usage_data_1, "Old content")
     assert db.get_article_stats()["total_articles"] == 2
 
     # 删除超过3天的文章

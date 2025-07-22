@@ -12,6 +12,7 @@ lancedb_db/
 logs/
 brief/
 *.log
+*_cache
 
 # Python cache
 __pycache__/
@@ -21,3 +22,6 @@ __pycache__/
 # IDE settings
 .idea/
 .vscode/
+
+# Environment variables
+.env

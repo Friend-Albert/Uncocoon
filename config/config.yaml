@@ -15,13 +15,13 @@ filter_keywords:
 
 # 大语言模型 API 配置
 text_model:
-  api_key:  '3eae4d4a-5a97-4dfc-b25a-3440af1fa095'  # !!! IMPORTANT: Replace with your actual key
+  api_key:  ${TEXT_MODEL_API_KEY}  # !!! IMPORTANT: Replace with your actual key
   base_url:  'https://ark.cn-beijing.volces.com/api/v3' # e.g., "http://localhost:8000/v1" for a local model
-  model_name: "doubao-seed-1-6-250615"
+  model_name: "doubao-seed-1-6-250615'
 
 # 向量模型 API 配置
 embedding_model:
-  api_key:  '3eae4d4a-5a97-4dfc-b25a-3440af1fa095'  # Can be the same or different from the text model
+  api_key:  ${EMBEDDING_MODEL_API_KEY}  # Can be the same or different from the text model
   base_url:  'https://ark.cn-beijing.volces.com/api/v3' # Can be the same or different
   model_name: "doubao-embedding-text-240715" # !!! IMPORTANT: Replace with your actual embedding model name
   embedding_dim: 2048 # 嵌入向量的维度 (从原生2570维降维)
@@ -55,7 +55,7 @@ smtp:
   port: 465
   ssl: true
   username: "18813058416@163.com"
-  password: "STbSv32bFLuNp6NU"      # For Gmail, use an "App Password"
+  password: ${SMTP_PASSWORD}      # For Gmail, use an "App Password"
   sender_email: "18813058416@163.com"
   receiver_email:
    - "1185548013@qq.com"

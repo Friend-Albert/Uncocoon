@@ -9,12 +9,14 @@ app = FastAPI(
     version="0.1.0",
 )
 
+
 @app.get("/health", tags=["General"])
 async def health_check():
     """
     健康检查端点，用于验证服务是否正常运行。
     """
     return {"status": "ok"}
+
 
 # 在这里，我们将逐步添加更多的 API 端点
 # 例如: /api/v1/report, /api/v1/status 等

@@ -54,7 +54,7 @@ def test_deduplication_db_operations(tmp_path):
     with dedup_db.conn:
         dedup_db.conn.execute(
             "INSERT INTO processed_links (link, processed_at) VALUES (?, ?)",
-            (old_link, two_days_ago_str)
+            (old_link, two_days_ago_str),
         )
 
     # 确认旧链接现在存在

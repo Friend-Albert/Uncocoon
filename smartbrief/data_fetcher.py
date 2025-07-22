@@ -44,16 +44,16 @@ class DataFetcher:
         if not html_text:
             return ""
         # 移除 HTML 标签
-        text = re.sub(r'<[^>]*>', '', html_text)
+        text = re.sub(r"<[^>]*>", "", html_text)
         # 解码常见的 HTML 实体
-        text = re.sub(r'&nbsp;', ' ', text, flags=re.IGNORECASE)
-        text = re.sub(r'&amp;', '&', text, flags=re.IGNORECASE)
-        text = re.sub(r'&lt;', '<', text, flags=re.IGNORECASE)
-        text = re.sub(r'&gt;', '>', text, flags=re.IGNORECASE)
-        text = re.sub(r'&quot;', '"', text, flags=re.IGNORECASE)
-        text = re.sub(r'&apos;', "'", text, flags=re.IGNORECASE)
+        text = re.sub(r"&nbsp;", " ", text, flags=re.IGNORECASE)
+        text = re.sub(r"&amp;", "&", text, flags=re.IGNORECASE)
+        text = re.sub(r"&lt;", "<", text, flags=re.IGNORECASE)
+        text = re.sub(r"&gt;", ">", text, flags=re.IGNORECASE)
+        text = re.sub(r"&quot;", '"', text, flags=re.IGNORECASE)
+        text = re.sub(r"&apos;", "'", text, flags=re.IGNORECASE)
         # 移除其他实体，如 &#...;
-        text = re.sub(r'&(#x[0-9a-fA-F]+|[a-zA-Z0-9]+);', '', text)
+        text = re.sub(r"&(#x[0-9a-fA-F]+|[a-zA-Z0-9]+);", "", text)
         return text.strip()
 
     def _article_passes_filter(self, article_content: str) -> bool:
@@ -104,7 +104,7 @@ class DataFetcher:
                 content = re.sub(r"&amp;", "&", content, flags=re.IGNORECASE)
                 content = re.sub(r"&lt;", "<", content, flags=re.IGNORECASE)
                 content = re.sub(r"&gt;", ">", content, flags=re.IGNORECASE)
-                content = re.sub(r'&quot;', '"', content, flags=re.IGNORECASE)
+                content = re.sub(r"&quot;", '"', content, flags=re.IGNORECASE)
                 content = re.sub(r"&apos;", "'", content, flags=re.IGNORECASE)
                 content = re.sub(r"&(#x[0-9a-fA-F]+|[a-zA-Z0-9]+);", "", content)
 
@@ -187,7 +187,7 @@ class DataFetcher:
                 content = re.sub(r"&amp;", "&", content, flags=re.IGNORECASE)
                 content = re.sub(r"&lt;", "<", content, flags=re.IGNORECASE)
                 content = re.sub(r"&gt;", ">", content, flags=re.IGNORECASE)
-                content = re.sub(r'&quot;', '"', content, flags=re.IGNORECASE)
+                content = re.sub(r"&quot;", '"', content, flags=re.IGNORECASE)
                 content = re.sub(r"&apos;", "'", content, flags=re.IGNORECASE)
                 content = re.sub(r"&(#x[0-9a-fA-F]+|[a-zA-Z0-9]+);", "", content)
 

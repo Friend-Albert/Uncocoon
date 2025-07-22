@@ -21,6 +21,7 @@ from smartbrief.vector_store import VectorStore
 
 class CostEstimator:
     """计算LLM操作的成本。"""
+
     def calculate_cost(self, prompt_tokens: int, completion_tokens: int) -> float:
         costs = config_manager.get("costs", {})
         llm_config = config_manager.get("text_model", {})
@@ -30,9 +31,7 @@ class CostEstimator:
             return 0.0
 
         model_costs = costs[model]
-        prompt_cost = (prompt_tokens / 1_000_000) * model_costs.get(
-            "prompt_cost", 0
-        )
+        prompt_cost = (prompt_tokens / 1_000_000) * model_costs.get("prompt_cost", 0)
         completion_cost = (completion_tokens / 1_000_000) * model_costs.get(
             "completion_cost", 0
         )
@@ -85,9 +84,9 @@ class SmartBriefAgent:
                     )
 
                 if llm_result:
-                    total_tokens = usage_data.get(
-                        "prompt_tokens", 0
-                    ) + usage_data.get("completion_tokens", 0)
+                    total_tokens = usage_data.get("prompt_tokens", 0) + usage_data.get(
+                        "completion_tokens", 0
+                    )
                     article_id = self.db.save_processed_article(
                         article, llm_result, usage_data, full_content
                     )
@@ -113,9 +112,7 @@ class SmartBriefAgent:
                         )
 
             except LLMConnectionError as e:
-                logger.error(
-                    f"LLM连接错误，跳过文章: {article['title']} - {e}"
-                )
+                logger.error(f"LLM连接错误，跳过文章: {article['title']} - {e}")
                 continue
             except Exception as e:
                 logger.error(
@@ -145,9 +142,7 @@ class SmartBriefAgent:
             return
 
         logger.info(f"正在为 {len(articles_for_briefing)} 篇文章生成宏观分析...")
-        analysis = self.processor.generate_briefing_analysis(
-            articles_for_briefing
-        )
+        analysis = self.processor.generate_briefing_analysis(articles_for_briefing)
         usage_data, processed_article_counts = self.processor.get_stat()
 
         if analysis:
@@ -167,9 +162,7 @@ class SmartBriefAgent:
             try:
                 self.vector_store.add_briefing(briefing_data_for_persistence)
             except Exception as e:
-                logger.error(
-                    f"无法将简报持久化到 LanceDB: {e}", exc_info=True
-                )
+                logger.error(f"无法将简报持久化到 LanceDB: {e}", exc_info=True)
 
             briefing_cost = self.cost_estimator.calculate_cost(
                 usage_data["prompt_tokens"],
@@ -210,18 +203,16 @@ class SmartBriefAgent:
 
     def delete_old_articles_task(self):
         """删除超过配置天数的旧文章。"""
-        retention_days = config_manager.get(
-            "database", {}
-        ).get("retention_days", 90)
+        retention_days = config_manager.get("database", {}).get("retention_days", 90)
         logger.info(f"--- [任务开始] 删除 {retention_days} 天前的旧文章 ---")
         self.db.delete_old_articles(retention_days)
         logger.info("--- [任务结束] ---")
 
     def delete_old_dedup_links_task(self):
         """从去重数据库中删除旧链接。"""
-        retention_days = config_manager.get(
-            "deduplication_db", {}
-        ).get("retention_days", 7)
+        retention_days = config_manager.get("deduplication_db", {}).get(
+            "retention_days", 7
+        )
         logger.info(f"--- [任务开始] 删除 {retention_days} 天前的旧去重链接 ---")
         self.dedup_db.delete_old_links(retention_days)
         logger.info("--- [任务结束] ---")
@@ -296,9 +287,9 @@ class SmartBriefAgent:
         # Schedule the config reloader
         self.scheduler.add_job(
             self._reload_config_and_reschedule_task,
-            'interval',
+            "interval",
             minutes=1,
-            id="reload_config"
+            id="reload_config",
         )
 
         logger.info("调度器已配置。")

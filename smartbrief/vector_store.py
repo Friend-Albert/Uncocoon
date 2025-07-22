@@ -47,27 +47,25 @@ class VectorStore:
         self.db = lancedb.connect(self.db_path)
 
         # 使用 PyArrow 定义数据模式
-        self.schema = pa.schema([
-            pa.field("id", pa.int64()),
-            pa.field("summary", pa.string()),
-            pa.field(
-                "vector", pa.list_(pa.float32(), list_size=self.embedding_dim)
-            ),
-        ])
+        self.schema = pa.schema(
+            [
+                pa.field("id", pa.int64()),
+                pa.field("summary", pa.string()),
+                pa.field(
+                    "vector", pa.list_(pa.float32(), list_size=self.embedding_dim)
+                ),
+            ]
+        )
 
         # 获取或创建表
         try:
             self.table = self.db.open_table(self.collection_name)
-            logger.info(
-                f"向量数据库已连接，并成功打开表 '{self.collection_name}'。"
-            )
+            logger.info(f"向量数据库已连接，并成功打开表 '{self.collection_name}'。")
         except ValueError:
             self.table = self.db.create_table(
                 self.collection_name, schema=self.schema, mode="overwrite"
             )
-            logger.info(
-                f"向量数据库已连接，并成功创建表 '{self.collection_name}'。"
-            )
+            logger.info(f"向量数据库已连接，并成功创建表 '{self.collection_name}'。")
 
     def get_embedding(self, text: str) -> List[float]:
         """
@@ -91,17 +89,13 @@ class VectorStore:
         try:
             vector = self.get_embedding(summary)
             self.table.add(
-                pd.DataFrame(
-                    [{"id": article_id, "summary": summary, "vector": vector}]
-                )
+                pd.DataFrame([{"id": article_id, "summary": summary, "vector": vector}])
             )
             logger.debug(f"已将文章 ID {article_id} 的向量添加到LanceDB。")
         except Exception as e:
             logger.error(f"向LanceDB添加文章向量时出错: {e}")
 
-    def query_similar_articles(
-        self, query_text: str, n_results: int = 5
-    ) -> List[int]:
+    def query_similar_articles(self, query_text: str, n_results: int = 5) -> List[int]:
         """
         根据查询文本，检索最相似的文章ID。
         """
@@ -131,10 +125,12 @@ class VectorStore:
             briefing_table_name = "briefings"
 
             # 组合核心内容用于向量化
-            focus_points_str = "\n".join([
-                f"- {p.get('point', '')}: {p.get('reason', '')}"
-                for p in briefing_data["briefing"].get("focus_points", [])
-            ])
+            focus_points_str = "\n".join(
+                [
+                    f"- {p.get('point', '')}: {p.get('reason', '')}"
+                    for p in briefing_data["briefing"].get("focus_points", [])
+                ]
+            )
             content_for_embedding = (
                 f"时事简评: {briefing_data['briefing']['review']}\n\n"
                 f"未来关注点:\n{focus_points_str}"
@@ -146,13 +142,9 @@ class VectorStore:
             # 准备要插入的数据
             data_to_add = {
                 "vector": vector,
-                "generation_date": pd.to_datetime(
-                    briefing_data["generation_date"]
-                ),
+                "generation_date": pd.to_datetime(briefing_data["generation_date"]),
                 "importance_score": briefing_data["importance_score"],
-                "token_usage_prompt": briefing_data["token_usage"][
-                    "prompt_tokens"
-                ],
+                "token_usage_prompt": briefing_data["token_usage"]["prompt_tokens"],
                 "token_usage_completion": briefing_data["token_usage"][
                     "completion_tokens"
                 ],

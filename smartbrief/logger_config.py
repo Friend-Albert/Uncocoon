@@ -12,17 +12,17 @@ def setup_logger():
     """
     # 获取根日志记录器
     logger = logging.getLogger("SmartBrief")
-    logger.setLevel(logging.INFO) # 设置要处理的最低消息级别
+    logger.setLevel(logging.INFO)  # 设置要处理的最低消息级别
 
     # 定义日志目录和文件
-    log_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'logs')
-    os.makedirs(log_dir, exist_ok=True) # 如果日志目录不存在，则创建它
-    log_file = os.path.join(log_dir, 'smartbrief.log')
+    log_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "logs")
+    os.makedirs(log_dir, exist_ok=True)  # 如果日志目录不存在，则创建它
+    log_file = os.path.join(log_dir, "smartbrief.log")
 
     # 创建一个格式化程序
     formatter = logging.Formatter(
-        '[%(asctime)s] - %(levelname)s - %(filename)s:%(lineno)d - %(message)s',
-        datefmt='%Y-%m-%d %H:%M:%S'
+        "[%(asctime)s] - %(levelname)s - %(filename)s:%(lineno)d - %(message)s",
+        datefmt="%Y-%m-%d %H:%M:%S",
     )
 
     # 创建一个将日志消息写入控制台（标准输出）的处理程序
@@ -33,8 +33,8 @@ def setup_logger():
     # 每个文件最大10MB，最多保留5个备份文件
     file_handler = RotatingFileHandler(
         log_file,
-        maxBytes=10 * 1024 * 1024, # 10 MB
-        backupCount=5
+        maxBytes=10 * 1024 * 1024,  # 10 MB
+        backupCount=5,
     )
     file_handler.setFormatter(formatter)
 
@@ -45,6 +45,7 @@ def setup_logger():
         logger.addHandler(file_handler)
 
     return logger
+
 
 # 导入此模块时创建并配置日志记录器实例
 logger = setup_logger()

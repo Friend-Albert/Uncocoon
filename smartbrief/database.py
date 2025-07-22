@@ -59,7 +59,8 @@ class Database:
         try:
             with self.conn:
                 # ... (articles, article_contents, usage_stats 表的创建语句保持不变) ...
-                self.conn.execute("""
+                self.conn.execute(
+                    """
                     CREATE TABLE IF NOT EXISTS articles (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         title TEXT NOT NULL,
@@ -74,8 +75,10 @@ class Database:
                         is_sent_as_alert BOOLEAN DEFAULT 0,
                         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
                     )
-                """)
-                self.conn.execute("""
+                """
+                )
+                self.conn.execute(
+                    """
                     CREATE TABLE IF NOT EXISTS article_contents (
                         article_id INTEGER PRIMARY KEY,
                         full_content TEXT NOT NULL,
@@ -83,8 +86,10 @@ class Database:
                         FOREIGN KEY(article_id)
                         REFERENCES articles(id) ON DELETE CASCADE
                     )
-                """)
-                self.conn.execute("""
+                """
+                )
+                self.conn.execute(
+                    """
                     CREATE TABLE IF NOT EXISTS usage_stats (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         task_type TEXT NOT NULL,
@@ -92,9 +97,11 @@ class Database:
                         completion_tokens INTEGER NOT NULL,
                         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
                     )
-                """)
+                """
+                )
                 # --- 新增：analysis_reports 表 ---
-                self.conn.execute("""
+                self.conn.execute(
+                    """
                     CREATE TABLE IF NOT EXISTS analysis_reports (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         topic TEXT NOT NULL,
@@ -102,7 +109,8 @@ class Database:
                         source_article_ids TEXT NOT NULL, -- 存储为 JSON 字符串
                         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
                     )
-                """)
+                """
+                )
             logger.info(f"数据库 '{self.db_path}' 初始化成功。")
         except sqlite3.Error as e:
             logger.error(f"数据库初始化时出错: {e}")
@@ -182,9 +190,7 @@ class Database:
             logger.error(f"保存已处理文章时出错 (事务已回滚): {e}")
             return None
 
-    def get_articles_with_content(
-        self, article_ids: List[int]
-    ) -> List[Dict[str, Any]]:
+    def get_articles_with_content(self, article_ids: List[int]) -> List[Dict[str, Any]]:
         if not article_ids:
             return []
         placeholders = ", ".join("?" for _ in article_ids)
@@ -204,9 +210,7 @@ class Database:
 
     def article_exists(self, link: str) -> bool:
         try:
-            cursor = self.conn.execute(
-                "SELECT 1 FROM articles WHERE link = ?", (link,)
-            )
+            cursor = self.conn.execute("SELECT 1 FROM articles WHERE link = ?", (link,))
             return cursor.fetchone() is not None
         except sqlite3.Error as e:
             logger.error(f"检查文章是否存在时出错: {e}")
@@ -297,9 +301,7 @@ class Database:
                 "WHERE is_sent_in_briefing = 1 OR is_sent_as_alert = 1"
             )
             stats["sent_articles"] = cursor.fetchone()[0]
-            stats["unsent_articles"] = (
-                stats["total_articles"] - stats["sent_articles"]
-            )
+            stats["unsent_articles"] = stats["total_articles"] - stats["sent_articles"]
         except sqlite3.Error as e:
             logger.error(f"获取文章统计信息时出错: {e}")
         return stats

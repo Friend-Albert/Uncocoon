@@ -23,60 +23,63 @@ def test_get_new_articles_with_all_filters():
     # 只关心它的 link_exists 方法返回什么。
     mock_dedup_db = MagicMock()
     # 使用 side_effect 可以模拟更复杂的行为：当传入特定链接时返回True。
-    mock_dedup_db.link_exists.side_effect = lambda link: link == "http://example.com/already-exists"
+    mock_dedup_db.link_exists.side_effect = (
+        lambda link: link == "http://example.com/already-exists"
+    )
 
     # 伪造一个配置字典，模拟从 config_manager 中获取的配置
     mock_config_data = {
         "rss_feeds": ["http://fake-rss.com/feed"],
-        "filter_keywords": ["AI", "Agent"]  # 我们只关心包含这两个词的文章
+        "filter_keywords": ["AI", "Agent"],  # 我们只关心包含这两个词的文章
     }
 
     # 伪造 feedparser.parse 方法将要返回的数据结构。
     # 这份数据包含了多种情况的文章，用于测试所有逻辑分支。
     fake_feed_data = {
-        'bozo': 0,  # bozo=0 意味着RSS源格式良好
-        'feed': {'title': 'Fake AI News'},
-        'entries': [
+        "bozo": 0,  # bozo=0 意味着RSS源格式良好
+        "feed": {"title": "Fake AI News"},
+        "entries": [
             # 文章1: 正常文章，应该被成功获取
             {
-                'title': 'New <b>AI Agent</b> Released', # 包含HTML标签，需要被清洗
-                'link': 'http://example.com/new-ai-agent',
-                'summary': 'A summary about the new AI agent.',
-                'description': 'A description about the new AI agent.',
-                'published_parsed': datetime(2025, 7, 22).timetuple()
+                "title": "New <b>AI Agent</b> Released",  # 包含HTML标签，需要被清洗
+                "link": "http://example.com/new-ai-agent",
+                "summary": "A summary about the new AI agent.",
+                "description": "A description about the new AI agent.",
+                "published_parsed": datetime(2025, 7, 22).timetuple(),
             },
             # 文章2: 因不含关键词，应该被过滤掉
             {
-                'title': 'Market Update',
-                'link': 'http://example.com/market-update',
-                'summary': 'A summary about the market.',
-                'description': 'A description about the market.',
-                'published_parsed': datetime(2025, 7, 22).timetuple()
+                "title": "Market Update",
+                "link": "http://example.com/market-update",
+                "summary": "A summary about the market.",
+                "description": "A description about the market.",
+                "published_parsed": datetime(2025, 7, 22).timetuple(),
             },
             # 文章3: 因链接已存在于数据库中，应该被去重过滤掉
             {
-                'title': 'Another AI Article',
-                'link': 'http://example.com/already-exists',
-                'summary': 'This article link already exists in the db.',
-                'description': 'This article link already exists in the db.',
-                'published_parsed': datetime(2025, 7, 22).timetuple()
+                "title": "Another AI Article",
+                "link": "http://example.com/already-exists",
+                "summary": "This article link already exists in the db.",
+                "description": "This article link already exists in the db.",
+                "published_parsed": datetime(2025, 7, 22).timetuple(),
             },
             # 文章4: 链接与文章1重复，应该被“本次运行去重”逻辑过滤掉
             {
-                'title': 'New AI Agent Released (Duplicate)',
-                'link': 'http://example.com/new-ai-agent',
-                'summary': 'A duplicate summary.',
-                'description': 'A duplicate description.',
-                'published_parsed': datetime(2025, 7, 22).timetuple()
-            }
-        ]
+                "title": "New AI Agent Released (Duplicate)",
+                "link": "http://example.com/new-ai-agent",
+                "summary": "A duplicate summary.",
+                "description": "A duplicate description.",
+                "published_parsed": datetime(2025, 7, 22).timetuple(),
+            },
+        ],
     }
 
     # 使用 patch 作为上下文管理器，可以同时模拟多个外部依赖
-    with patch('smartbrief.data_fetcher.config_manager') as mock_config_manager, \
-         patch('smartbrief.data_fetcher.requests.get') as mock_requests_get, \
-         patch('smartbrief.data_fetcher.feedparser.parse') as mock_feedparser_parse:
-
+    with (
+        patch("smartbrief.data_fetcher.config_manager") as mock_config_manager,
+        patch("smartbrief.data_fetcher.requests.get") as mock_requests_get,
+        patch("smartbrief.data_fetcher.feedparser.parse") as mock_feedparser_parse,
+    ):
         # 配置模拟对象的返回值
         mock_config_manager.get.side_effect = (
             lambda key, default=None: mock_config_data.get(key, default)
@@ -123,9 +126,5 @@ def test_get_new_articles_with_all_filters():
         # 它应该被调用了2次（文章2被关键词过滤，文章4被运行内去重，都不会调用它）
         assert mock_dedup_db.link_exists.call_count == 2
         mock_dedup_db.link_exists.assert_any_call("http://example.com/new-ai-agent")
-        mock_dedup_db.link_exists.assert_any_call(
-            "http://example.com/already-exists"
-        )
-        mock_dedup_db.link_exists.assert_any_call(
-            "http://example.com/already-exists"
-        )
+        mock_dedup_db.link_exists.assert_any_call("http://example.com/already-exists")
+        mock_dedup_db.link_exists.assert_any_call("http://example.com/already-exists")

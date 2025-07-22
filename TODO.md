@@ -24,6 +24,10 @@
   - **选型**: **`python-dotenv`**
   - **原因**: 将 `API_KEY` 等敏感信息存储在 `.env` 文件中，而不是硬编码在代码或 `config.yaml` 里。`.env` 文件将被 `.gitignore` 忽略，绝不提交到版本库，这是保障密钥安全的基础实践。
 
+- [ ] **任务5: 引入本地预提交钩子 (Pre-commit Hooks)**
+  - **选型**: **`pre-commit`**
+  - **原因**: 在代码提交到本地仓库前，自动运行 `Ruff` 等检查，确保只有符合规范的代码才能被提交。这能有效减少 CI 失败，提升开发效率。
+
 ---
 
 ## 第二象限：核心服务与AI技术长板#1 (Quadrant 2: Core Service & AI Technical Highlight #1)

@@ -16,7 +16,9 @@ from smartbrief.logger_config import logger
 # LLM 相关错误的自定义异常
 class LLMConnectionError(Exception):
     """连接或使用 LLM API 失败的自定义异常。"""
+
     pass
+
 
 class LLMProcessor:
     """
@@ -45,9 +47,7 @@ class LLMProcessor:
         # 加载提示
         self.system_prompt_stage1 = self._load_prompt("system_prompt_stage1.txt")
         self.system_prompt_stage2 = self._load_prompt("system_prompt_stage2.txt")
-        self.system_prompt_briefing = self._load_prompt(
-            "system_prompt_briefing.txt"
-        )
+        self.system_prompt_briefing = self._load_prompt("system_prompt_briefing.txt")
 
         # 设置文本模型客户端
         text_model_config = config_manager.get("text_model", {})
@@ -64,9 +64,7 @@ class LLMProcessor:
 
     def _load_prompt(self, file_name: str) -> str:
         """从 prompts 目录加载提示。"""
-        prompt_path = os.path.join(
-            os.path.dirname(__file__), "prompts", file_name
-        )
+        prompt_path = os.path.join(os.path.dirname(__file__), "prompts", file_name)
         with open(prompt_path, "r", encoding="utf-8") as f:
             return f.read()
 
@@ -80,9 +78,7 @@ class LLMProcessor:
             article.parse()
             return article.text[:max_length]
         except Exception as e:
-            logger.warning(
-                f"使用 newspaper3k 提取文章正文失败 (URL: {url}): {e}"
-            )
+            logger.warning(f"使用 newspaper3k 提取文章正文失败 (URL: {url}): {e}")
             return ""
 
     def process_single_article(
@@ -102,8 +98,8 @@ class LLMProcessor:
                 else article.get("content", article["summary"])
             )
             user_prompt_stage1 = (
-                f'''<article>\n<title>{article["title"]}</title>\n'''
-                f'''<summary>{summary_for_stage1}</summary>\n</article>'''
+                f"""<article>\n<title>{article["title"]}</title>\n"""
+                f"""<summary>{summary_for_stage1}</summary>\n</article>"""
             )
 
             response_stage1 = self.client.chat.completions.create(
@@ -122,17 +118,13 @@ class LLMProcessor:
                 "completion_tokens": usage1.completion_tokens,
             }
             self.total_usage["prompt_tokens"] += usage.get("prompt_tokens", 0)
-            self.total_usage["completion_tokens"] += usage.get(
-                "completion_tokens", 0
-            )
+            self.total_usage["completion_tokens"] += usage.get("completion_tokens", 0)
 
             result_stage1 = json.loads(response_stage1.choices[0].message.content)
             importance = result_stage1.get("importance")
 
             if importance == "不重要":
-                logger.info(
-                    f"{article['title']}-不重要-{usage1.total_tokens} tokens"
-                )
+                logger.info(f"{article['title']}-不重要-{usage1.total_tokens} tokens")
                 self.article_stats["ignore"] += 1
                 return None, usage, None
 
@@ -152,10 +144,10 @@ class LLMProcessor:
             content_for_stage2 = full_content if full_content else article["summary"]
 
             user_prompt_stage2 = (
-                f'''<article>\n<importance>{importance}</importance>\n'''
-                f'''<title>{article["title"]}</title>\n'''
-                f'''<summary>{article["summary"]}</summary>\n'''
-                f'''<content>{content_for_stage2}</content>\n</article>'''
+                f"""<article>\n<importance>{importance}</importance>\n"""
+                f"""<title>{article["title"]}</title>\n"""
+                f"""<summary>{article["summary"]}</summary>\n"""
+                f"""<content>{content_for_stage2}</content>\n</article>"""
             )
 
             response_stage2 = self.client.chat.completions.create(
@@ -201,9 +193,7 @@ class LLMProcessor:
             if not model_name:
                 raise LLMConnectionError("Embedding 模型名称未在配置中找到。")
 
-            response = self.client.embeddings.create(
-                input=[text], model=model_name
-            )
+            response = self.client.embeddings.create(input=[text], model=model_name)
             return response.data[0].embedding
         except Exception as e:
             logger.error(f"生成 embedding 时出错: {e}")
@@ -247,4 +237,4 @@ class LLMProcessor:
 
     def reset_stat(self):
         self.total_usage = {"prompt_tokens": 0, "completion_tokens": 0}
-        self.article_stats = {'ignore':0, 'low':0, 'medium':0, 'high':0}
+        self.article_stats = {"ignore": 0, "low": 0, "medium": 0, "high": 0}

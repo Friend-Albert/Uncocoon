@@ -1,5 +1,6 @@
 # tests/test_environment.py
 
+
 def test_smoke():
     """
     一个简单的冒烟测试，用于验证 pytest 是否能被正确发现和执行。

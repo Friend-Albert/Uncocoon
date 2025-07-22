@@ -37,13 +37,15 @@ class DeduplicationDB:
         """
         try:
             with self.conn:
-                self.conn.execute("""
+                self.conn.execute(
+                    """
                     CREATE TABLE IF NOT EXISTS processed_links (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         link TEXT NOT NULL UNIQUE,
                         processed_at DATETIME DEFAULT CURRENT_TIMESTAMP
                     )
-                """)
+                """
+                )
             logger.info(f"去重数据库 '{self.db_path}' 初始化成功。")
         except sqlite3.Error as e:
             logger.error(f"去重数据库初始化时出错: {e}")
@@ -56,7 +58,7 @@ class DeduplicationDB:
         Returns:
             bool: 如果成功添加，返回 True，如果链接已存在，返回 False。
         """
-        sql = 'INSERT INTO processed_links(link) VALUES(?)'
+        sql = "INSERT INTO processed_links(link) VALUES(?)"
         try:
             with self.conn:
                 self.conn.execute(sql, (link,))
@@ -98,7 +100,7 @@ class DeduplicationDB:
             with self.conn:
                 cursor = self.conn.execute(
                     "DELETE FROM processed_links WHERE processed_at < ?",
-                    (cutoff_date_str,)
+                    (cutoff_date_str,),
                 )
                 deleted_count = cursor.rowcount
                 logger.info(
