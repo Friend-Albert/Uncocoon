@@ -1,14 +1,16 @@
 # /Users/carpediem/project/Uncocoon/smartbrief/database.py
 
-import sqlite3
 import json
-from typing import List, Dict, Any, Optional
-from datetime import datetime, timedelta
 import os
+import sqlite3
+from datetime import datetime, timedelta
+from typing import Any, Dict, List, Optional
+
+from smartbrief.config import config_manager
 
 # 导入共享的 logger
 from smartbrief.logger_config import logger
-from smartbrief.config import config_manager
+
 
 class Database:
     """
@@ -21,7 +23,7 @@ class Database:
         """
         db_config = config_manager.get("database", {})
         self.db_path = db_config.get("path", "smartbrief.db")
-        
+
         # 检查数据库文件是否存在
         db_existed = os.path.exists(self.db_path)
 
@@ -30,7 +32,7 @@ class Database:
         if db_dir and not os.path.exists(db_dir):
             os.makedirs(db_dir)
             logger.info(f"数据库目录不存在，已创建: {db_dir}")
-            
+
         self._create_connection()
 
         # 如果数据库是新创建的，则初始化表结构
@@ -78,7 +80,8 @@ class Database:
                         article_id INTEGER PRIMARY KEY,
                         full_content TEXT NOT NULL,
                         fetched_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-                        FOREIGN KEY(article_id) REFERENCES articles(id) ON DELETE CASCADE
+                        FOREIGN KEY(article_id)
+                        REFERENCES articles(id) ON DELETE CASCADE
                     )
                 """)
                 self.conn.execute("""
@@ -104,7 +107,9 @@ class Database:
         except sqlite3.Error as e:
             logger.error(f"数据库初始化时出错: {e}")
 
-    def save_analysis_report(self, topic: str, report_content: str, source_article_ids: List[int]) -> Optional[int]:
+    def save_analysis_report(
+        self, topic: str, report_content: str, source_article_ids: List[int]
+    ) -> Optional[int]:
         """
         将生成的分析报告保存到数据库。
 
@@ -116,36 +121,54 @@ class Database:
         Returns:
             Optional[int]: 如果成功，返回新报告的ID，否则返回None。
         """
-        sql = ''' INSERT INTO analysis_reports(topic, report_content, source_article_ids)
-                  VALUES(?,?,?)'''
+        sql = """ INSERT INTO analysis_reports(
+                    topic, report_content, source_article_ids
+                  ) VALUES(?,?,?)"""
         try:
             with self.conn:
                 source_ids_json = json.dumps(source_article_ids)
-                cursor = self.conn.execute(sql, (topic, report_content, source_ids_json))
+                cursor = self.conn.execute(
+                    sql, (topic, report_content, source_ids_json)
+                )
                 return cursor.lastrowid
         except sqlite3.Error as e:
             logger.error(f"保存分析报告时出错: {e}")
             return None
 
     # ... (其他方法保持不变) ...
-    def save_processed_article(self, article_data: Dict[str, Any], llm_result: Dict[str, Any], usage_data: Dict[str, int], full_content: Optional[str] = None) -> Optional[int]:
-        sql_articles = ''' INSERT INTO articles(title, link, published_time, importance, summary, entities, prompt_tokens, completion_tokens)
-                           VALUES(?,?,?,?,?,?,?,?)'''
-        sql_contents = '''INSERT INTO article_contents(article_id, full_content) VALUES(?,?)'''
+    def save_processed_article(
+        self,
+        article_data: Dict[str, Any],
+        llm_result: Dict[str, Any],
+        usage_data: Dict[str, int],
+        full_content: Optional[str] = None,
+    ) -> Optional[int]:
+        sql_articles = """ INSERT INTO articles(
+                               title, link, published_time, importance, summary,
+                               entities, prompt_tokens, completion_tokens
+                           ) VALUES(?,?,?,?,?,?,?,?)"""
+        sql_contents = """INSERT INTO article_contents(
+                            article_id, full_content
+                        ) VALUES(?,?)"""
         try:
             with self.conn:
                 cursor = self.conn.cursor()
-                entities_json = json.dumps(llm_result.get("entities", []), ensure_ascii=False)
-                cursor.execute(sql_articles, (
-                    article_data['title'],
-                    article_data['link'],
-                    article_data['published_date'],
-                    llm_result.get('importance'),
-                    llm_result.get('summary'),
-                    entities_json,
-                    usage_data.get('prompt_tokens', 0),
-                    usage_data.get('completion_tokens', 0)
-                ))
+                entities_json = json.dumps(
+                    llm_result.get("entities", []), ensure_ascii=False
+                )
+                cursor.execute(
+                    sql_articles,
+                    (
+                        article_data["title"],
+                        article_data["link"],
+                        article_data["published_date"],
+                        llm_result.get("importance"),
+                        llm_result.get("summary"),
+                        entities_json,
+                        usage_data.get("prompt_tokens", 0),
+                        usage_data.get("completion_tokens", 0),
+                    ),
+                )
                 article_id = cursor.lastrowid
                 if not article_id:
                     raise sqlite3.Error("插入后获取最后一行ID失败。")
@@ -159,10 +182,12 @@ class Database:
             logger.error(f"保存已处理文章时出错 (事务已回滚): {e}")
             return None
 
-    def get_articles_with_content(self, article_ids: List[int]) -> List[Dict[str, Any]]:
+    def get_articles_with_content(
+        self, article_ids: List[int]
+    ) -> List[Dict[str, Any]]:
         if not article_ids:
             return []
-        placeholders = ', '.join('?' for _ in article_ids)
+        placeholders = ", ".join("?" for _ in article_ids)
         sql = f"""
             SELECT a.*, ac.full_content
             FROM articles a
@@ -179,15 +204,20 @@ class Database:
 
     def article_exists(self, link: str) -> bool:
         try:
-            cursor = self.conn.execute("SELECT 1 FROM articles WHERE link = ?", (link,))
+            cursor = self.conn.execute(
+                "SELECT 1 FROM articles WHERE link = ?", (link,)
+            )
             return cursor.fetchone() is not None
         except sqlite3.Error as e:
             logger.error(f"检查文章是否存在时出错: {e}")
             return False
 
-    def save_usage_stats(self, task_type: str, prompt_tokens: int, completion_tokens: int):
-        sql = ''' INSERT INTO usage_stats(task_type, prompt_tokens, completion_tokens)
-                  VALUES(?,?,?)'''
+    def save_usage_stats(
+        self, task_type: str, prompt_tokens: int, completion_tokens: int
+    ):
+        sql = """ INSERT INTO usage_stats(
+                    task_type, prompt_tokens, completion_tokens
+                  ) VALUES(?,?,?)"""
         try:
             with self.conn:
                 self.conn.execute(sql, (task_type, prompt_tokens, completion_tokens))
@@ -197,19 +227,23 @@ class Database:
     def get_unsent_articles_for_briefing(self) -> List[Dict[str, Any]]:
         try:
             cursor = self.conn.execute(
-                "SELECT * FROM articles WHERE is_sent_in_briefing = 0 ORDER BY importance, published_time DESC",
+                "SELECT * FROM articles WHERE is_sent_in_briefing = 0 "
+                "ORDER BY importance, published_time DESC"
             )
             articles = []
             for row in cursor.fetchall():
                 article = dict(row)
-                if article.get('entities'):
+                if article.get("entities"):
                     try:
-                        article['entities'] = json.loads(article['entities'])
+                        article["entities"] = json.loads(article["entities"])
                     except json.JSONDecodeError:
-                        logger.warning(f"解码文章 ID {article['id']} 的实体时出错: {article['entities']}")
-                        article['entities'] = []
+                        logger.warning(
+                            f"解码文章 ID {article['id']} 的实体时出错: "
+                            f"{article['entities']}"
+                        )
+                        article["entities"] = []
                 else:
-                    article['entities'] = []
+                    article["entities"] = []
                 articles.append(article)
             return articles
         except sqlite3.Error as e:
@@ -218,7 +252,8 @@ class Database:
 
     def get_top_important_unsent_articles(self) -> List[Dict[str, Any]]:
         try:
-            cursor = self.conn.execute("""
+            cursor = self.conn.execute(
+                """
                 SELECT title, summary, link
                 FROM articles
                 WHERE is_sent_in_briefing = 0 AND is_sent_as_alert = 0
@@ -231,7 +266,8 @@ class Database:
                     END,
                     published_time DESC
                 LIMIT 5
-            """)
+            """
+            )
             articles = [dict(row) for row in cursor.fetchall()]
             return articles
         except sqlite3.Error as e:
@@ -239,10 +275,12 @@ class Database:
             return []
 
     def mark_article_as_sent(self, article_id: int, sent_type: str):
-        if sent_type not in ['briefing', 'alert']:
+        if sent_type not in ["briefing", "alert"]:
             raise ValueError("sent_type 必须是 'briefing' 或 'alert'")
-        field_to_update = "is_sent_in_briefing" if sent_type == 'briefing' else "is_sent_as_alert"
-        sql = f'UPDATE articles SET {field_to_update} = 1 WHERE id = ?'
+        field_to_update = (
+            "is_sent_in_briefing" if sent_type == "briefing" else "is_sent_as_alert"
+        )
+        sql = f"UPDATE articles SET {field_to_update} = 1 WHERE id = ?"
         try:
             with self.conn:
                 self.conn.execute(sql, (article_id,))
@@ -254,9 +292,14 @@ class Database:
         try:
             cursor = self.conn.execute("SELECT COUNT(*) FROM articles")
             stats["total_articles"] = cursor.fetchone()[0]
-            cursor = self.conn.execute("SELECT COUNT(*) FROM articles WHERE is_sent_in_briefing = 1 OR is_sent_as_alert = 1")
+            cursor = self.conn.execute(
+                "SELECT COUNT(*) FROM articles "
+                "WHERE is_sent_in_briefing = 1 OR is_sent_as_alert = 1"
+            )
             stats["sent_articles"] = cursor.fetchone()[0]
-            stats["unsent_articles"] = stats["total_articles"] - stats["sent_articles"]
+            stats["unsent_articles"] = (
+                stats["total_articles"] - stats["sent_articles"]
+            )
         except sqlite3.Error as e:
             logger.error(f"获取文章统计信息时出错: {e}")
         return stats
@@ -264,11 +307,15 @@ class Database:
     def delete_old_articles(self, days: int):
         try:
             cutoff_date = datetime.now() - timedelta(days=days)
-            cutoff_date_str = cutoff_date.strftime('%Y-%m-%d %H:%M:%S')
+            cutoff_date_str = cutoff_date.strftime("%Y-%m-%d %H:%M:%S")
             with self.conn:
-                cursor = self.conn.execute("DELETE FROM articles WHERE published_time < ?", (cutoff_date_str,))
+                cursor = self.conn.execute(
+                    "DELETE FROM articles WHERE published_time < ?", (cutoff_date_str,)
+                )
                 deleted_count = cursor.rowcount
-                logger.info(f"已删除 {deleted_count} 篇 {days} 天前的旧文章 (及其内容)。")
+                logger.info(
+                    f"已删除 {deleted_count} 篇 {days} 天前的旧文章 (及其内容)。"
+                )
         except sqlite3.Error as e:
             logger.error(f"删除旧文章时出错: {e}")
 

@@ -1,9 +1,10 @@
 # /Users/carpediem/project/SmartBrief/logger_config.py
 
 import logging
-import sys
 import os
+import sys
 from logging.handlers import RotatingFileHandler
+
 
 def setup_logger():
     """

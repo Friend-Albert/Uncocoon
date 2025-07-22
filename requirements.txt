@@ -6,3 +6,5 @@ newspaper3k>=0.2.8
 openai>=1.77.0
 apscheduler>=3.11.0
 lancedb>=0.6.3
+pytest>=8.3.2
+ruff>=0.5.5

@@ -1,17 +1,19 @@
 # /Users/carpediem/project/SmartBrief/notifier.py
 
+import json
+import os
 import smtplib
 import time
-import os
-import json
 from datetime import datetime
-from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
-from typing import List, Dict, Any
+from email.mime.text import MIMEText
+from typing import Any, Dict, List
+
+from smartbrief.config import config_manager
 
 # Import the shared logger
 from smartbrief.logger_config import logger
-from smartbrief.config import config_manager
+
 
 class Notifier:
     """
@@ -44,12 +46,18 @@ class Notifier:
         sender_email = smtp_config.get("sender_email")
         receiver_email = smtp_config.get("receiver_email")
 
-        if not all([server_addr, port, username, password, sender_email, receiver_email]):
+        if not all(
+            [server_addr, port, username, password, sender_email, receiver_email]
+        ):
             logger.error("SMTP 配置不完整，无法发送邮件。")
             return False
 
         # Ensure receiver_email is a list
-        receivers = receiver_email if isinstance(receiver_email, list) else [receiver_email]
+        receivers = (
+            receiver_email
+            if isinstance(receiver_email, list)
+            else [receiver_email]
+        )
         if not receivers:
             logger.error("收件人列表为空，无法发送邮件。")
             return False
@@ -57,7 +65,7 @@ class Notifier:
         message = MIMEMultipart("alternative")
         message["Subject"] = subject
         message["From"] = sender_email
-        message["To"] = ", ".join(receivers) # Join list into a comma-separated string
+        message["To"] = ", ".join(receivers)  # Join list into a comma-separated string
 
         # 创建 HTML 部分
         part = MIMEText(html_content, "html", "utf-8")
@@ -76,7 +84,9 @@ class Notifier:
                     server.starttls()  # 启用安全传输模式
                     server.login(username, password)
                     server.sendmail(sender_email, receivers, message.as_string())
-            logger.info(f"邮件已成功发送至 {len(receivers)} 个收件人，主题: {subject}")
+            logger.info(
+                f"邮件已成功发送至 {len(receivers)} 个收件人，主题: {subject}"
+            )
             return True
         except Exception as e:
             logger.error(f"发送邮件时出错: {e}")
@@ -98,15 +108,23 @@ class Notifier:
 
             file_name = f"{month}-{day}-{time_str}.json"
             file_path = os.path.join(dir_path, file_name)
-            
-            with open(file_path, 'w', encoding='utf-8') as f:
+
+            with open(file_path, "w", encoding="utf-8") as f:
                 json.dump(briefing_data, f, ensure_ascii=False, indent=2)
-            
+
             logger.info(f"简报已成功保存至 {file_path}")
         except Exception as e:
             logger.error(f"保存简报JSON文件时发生错误: {e}", exc_info=True)
 
-    def send_scheduled_briefing(self, analysis: Dict[str, Any], articles: List[Dict[str, Any]], usage_data: Dict[str, int], estimated_cost: float, processed_article_counts: Dict[str, int], importance_score: int):
+    def send_scheduled_briefing(
+        self,
+        analysis: Dict[str, Any],
+        articles: List[Dict[str, Any]],
+        usage_data: Dict[str, int],
+        estimated_cost: float,
+        processed_article_counts: Dict[str, int],
+        importance_score: int,
+    ):
         """
         格式化并发送每日的定时简报，并带有重试机制。
         成功发送后，将简报的核心数据保存为 JSON 文件。
@@ -116,21 +134,24 @@ class Notifier:
             articles (List[Dict[str, Any]]): 要包含在简报中的新闻列表。
             usage_data (Dict[str, int]): 包含 prompt 和 completion token 数的字典。
             estimated_cost (float): 本次简报生成的预估花费。
-            processed_article_counts (Dict[str, int]): 本周期内按重要性分类的文章计数字典。
             importance_score (int): 计算出的简报重要性总分。
-        
+
         Returns:
             bool: 如果邮件发送成功，返回 True，否则返回 False。
         """
         now = datetime.now()
         today_str = now.strftime("%Y-%m-%d")
         subject = f"科技财经简报 - {today_str}"
-        total_tokens = usage_data.get("prompt_tokens", 0) + usage_data.get("completion_tokens", 0)
+        total_tokens = usage_data.get("prompt_tokens", 0) + usage_data.get(
+            "completion_tokens", 0
+        )
 
         # --- 构建统计信息字符串 ---
         total_processed = sum(processed_article_counts.values())
-        processed_counts_str = f"本周期内共分析了 **{total_processed}** 篇文章 ({processed_article_counts})。"
-        processed_counts_html_str = f"本周期内共分析了 <b>{total_processed}</b> 篇文章 ({processed_article_counts})。"
+        processed_counts_html_str = (
+            f"本周期内共分析了 <b>{total_processed}</b> 篇文章 "
+            f"({processed_article_counts})。"
+        )
 
         # --- 构建 HTML 内容 ---
         html = f"""
@@ -140,18 +161,25 @@ class Notifier:
                 body {{ font-family: Arial, sans-serif; margin: 20px; color: #333; }}
                 h1, h2 {{ color: #1a73e8; }}
                 .review, .focus, .news-section {{ margin-bottom: 30px; }}
-                .article {{ border-left: 3px solid #ddd; padding-left: 15px; margin-bottom: 15px; }}
+                .article {{
+                    border-left: 3px solid #ddd;
+                    padding-left: 15px;
+                    margin-bottom: 15px;
+                }}
                 .high {{ border-left-color: #d93025; }}
                 .medium {{ border-left-color: #f29900; }}
                 .low {{ border-left-color: #1e8e3e; }}
                 a {{ color: #1a73e8; text-decoration: none; }}
                 a:hover {{ text-decoration: underline; }}
-                .cost-info {{ font-size: 0.9em; color: #666; margin-top: 20px; border-top: 1px solid #eee; padding-top: 10px; }}
+                .cost-info {{
+                    font-size: 0.9em; color: #666; margin-top: 20px;
+                    border-top: 1px solid #eee; padding-top: 10px;
+                }}
             </style>
         </head>
         <body>
             <h1>科技财经简报 - {today_str}</h1>
-            
+
             <div class="review">
                 <h2>本期时事简评</h2>
                 <p>{analysis.get('review', 'N/A')}</p>
@@ -161,8 +189,11 @@ class Notifier:
                 <h2>未来关注点</h2>
                 <ul>
         """
-        for point in analysis.get('focus_points', []):
-            html += f"<li><b>{point.get('point', '')}</b>: {point.get('reason', '')}</li>"
+        for point in analysis.get("focus_points", []):
+            html += (
+                f"<li><b>{point.get('point', '')}</b>: "
+                f"{point.get('reason', '')}</li>"
+            )
         html += """
                 </ul>
             </div>
@@ -171,7 +202,7 @@ class Notifier:
                 <h2>新闻精选</h2>
         """
         for article in articles:
-            importance_class = article.get('importance', 'low').lower()
+            importance_class = article.get("importance", "low").lower()
             html += f"""
                 <div class="article {importance_class}">
                     <h3>{article['title']}</h3>
@@ -183,7 +214,8 @@ class Notifier:
             </div>
             <div class="cost-info">
                 <p>{processed_counts_html_str}</p>
-                <p>本次简报生成消耗：总计 <b>{total_tokens}</b> tokens，预估花费 <b>${estimated_cost:.4f}</b>。</p>
+                <p>本次简报生成消耗：总计 <b>{total_tokens}</b> tokens,
+                   预估花费 <b>${estimated_cost:.4f}</b>。</p>
             </div>
         </body>
         </html>
@@ -198,17 +230,22 @@ class Notifier:
                     "importance_score": importance_score,
                     "token_usage": {
                         "prompt_tokens": usage_data.get("prompt_tokens", 0),
-                        "completion_tokens": usage_data.get("completion_tokens", 0)
+                        "completion_tokens": usage_data.get(
+                            "completion_tokens", 0
+                        ),
                     },
-                    "briefing": analysis
+                    "briefing": analysis,
                 }
                 self._save_briefing_as_json(briefing_data)
                 return True
             if attempt < max_retries - 1:
                 # 使用指数退避策略
-                wait_time = 2 ** attempt
-                logger.warning(f"邮件发送失败，将在 {wait_time} 秒后重试... (第 {attempt + 2}/{max_retries} 次尝试)")
+                wait_time = 2**attempt
+                logger.warning(
+                    f"邮件发送失败，将在 {wait_time} 秒后重试... "
+                    f"(第 {attempt + 2}/{max_retries} 次尝试)"
+                )
                 time.sleep(wait_time)
-        
+
         logger.error(f"邮件发送失败，已达到最大重试次数 ({max_retries})。")
         return False

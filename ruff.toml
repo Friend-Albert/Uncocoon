@@ -1,0 +1,52 @@
+# ruff.toml
+# 配置文件: https://docs.astral.sh/ruff/configuration/
+# 规则列表: https://docs.astral.sh/ruff/rules/
+
+# 设置单行最大长度, 与 Black 默认值保持一致.
+line-length = 88
+
+# 排除常见的无需检查的目录.
+exclude = [
+    ".bzr",
+    ".direnv",
+    ".eggs",
+    ".git",
+    ".hg",
+    ".mypy_cache",
+    ".nox",
+    ".pants.d",
+    ".ruff_cache",
+    ".svn",
+    ".tox",
+    ".venv",
+    "__pypackages__",
+    "_build",
+    "buck-out",
+    "build",
+    "dist",
+    "node_modules",
+    "venv",
+    "lancedb_db",
+]
+
+# 设置目标Python版本, 以确保规则应用的兼容性.
+target-version = "py310"
+
+[lint]
+# 启用 Pyflakes (F) 和 pycodestyle (E, W) 的核心规则集.
+# "I" 是 isort, 用于 import 排序
+select = ["E", "F", "W", "I"]
+ignore = []
+
+[format]
+# 类似 Black, 优先使用双引号.
+quote-style = "double"
+
+# 类似 Black, 使用空格进行缩进.
+indent-style = "space"
+
+# 类似 Black, 尊重尾随逗号.
+skip-magic-trailing-comma = false
+
+# 自动检测合适的换行符.
+line-ending = "auto"

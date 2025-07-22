@@ -1,10 +1,6 @@
-# Tests
-tests/
-test_*.py
-
 # Documentation
 docs/
-TODO.md
+tutorial
 
 # Databases
 data/dedup.db
