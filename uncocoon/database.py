@@ -14,16 +14,39 @@ from uncocoon.config import get_config_manager
 from uncocoon.logger_config import logger
 
 
+# --- 新增：解决 DeprecationWarning 的适配器和转换器 ---
+def adapt_datetime_format(dt_obj):
+    """将 datetime 对象转换为 'YYYY-MM-DD HH:MM:SS' 格式的字符串。"""
+    return dt_obj.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def convert_datetime_format(dt_str_bytes):
+    """将 'YYYY-MM-DD HH:MM:S' 格式的字符串转换回 datetime 对象。"""
+    return datetime.strptime(dt_str_bytes.decode("utf-8"), "%Y-%m-%d %H:%M:%S")
+
+
+# 注册适配器和转换器
+sqlite3.register_adapter(datetime, adapt_datetime_format)
+sqlite3.register_converter("DATETIME", convert_datetime_format)
+
+
 class Database:
     """
     负责所有与 SQLite 数据库的交互。
     """
 
-    def __init__(self):
+    def __init__(self, config_manager: Optional[Any] = None):
         """
         初始化 Database 实例，并确保数据库已初始化。
+
+        Args:
+            config_manager (Optional[Any]): 配置管理器实例。
+                如果为 None，则会获取全局实例。主要用于测试中的依赖注入。
         """
-        config_manager = get_config_manager()
+        # 如果没有提供 config_manager，则获取全局实例
+        if config_manager is None:
+            config_manager = get_config_manager()
+
         db_config = config_manager.get("database", {})
         self.db_path = db_config.get("db_path", "uncocoon.db")
 
@@ -48,7 +71,12 @@ class Database:
         创建到 SQLite 数据库的连接，并启用外键支持。
         """
         try:
-            self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
+            # 使用 detect_types 来启用类型检测
+            self.conn = sqlite3.connect(
+                self.db_path,
+                detect_types=sqlite3.PARSE_DECLTYPES,
+                check_same_thread=False,
+            )
             self.conn.execute("PRAGMA foreign_keys = ON")
             self.conn.row_factory = sqlite3.Row
         except sqlite3.Error as e:
@@ -146,7 +174,7 @@ class Database:
                         topic,
                         report_content,
                         source_ids_json,
-                        now_beijing.strftime("%Y-%m-%d %H:%M:%S"),
+                        now_beijing,
                     ),
                 )
                 return cursor.lastrowid
@@ -188,7 +216,7 @@ class Database:
                         entities_json,
                         usage_data.get("prompt_tokens", 0),
                         usage_data.get("completion_tokens", 0),
-                        now_beijing.strftime("%Y-%m-%d %H:%M:%S"),
+                        now_beijing,
                     ),
                 )
                 article_id = cursor.lastrowid
@@ -246,7 +274,7 @@ class Database:
                         task_type,
                         prompt_tokens,
                         completion_tokens,
-                        now_beijing.strftime("%Y-%m-%d %H:%M:%S"),
+                        now_beijing,
                     ),
                 )
         except sqlite3.Error as e:
@@ -334,10 +362,9 @@ class Database:
         try:
             beijing_tz = timezone("Asia/Shanghai")
             cutoff_date = datetime.now(beijing_tz) - timedelta(days=days)
-            cutoff_date_str = cutoff_date.strftime("%Y-%m-%d %H:%M:%S")
             with self.conn:
                 cursor = self.conn.execute(
-                    "DELETE FROM articles WHERE published_time < ?", (cutoff_date_str,)
+                    "DELETE FROM articles WHERE published_time < ?", (cutoff_date,)
                 )
                 deleted_count = cursor.rowcount
                 logger.info(

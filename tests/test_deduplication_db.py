@@ -1,8 +1,8 @@
 # tests/test_deduplication_db.py
 
 from datetime import datetime, timedelta
+from unittest.mock import MagicMock
 
-from uncocoon.config import config_manager
 from uncocoon.deduplication_db import DeduplicationDB
 
 
@@ -20,13 +20,13 @@ def test_deduplication_db_operations(tmp_path):
     # 1. 准备 (Arrange)
     # 使用 pytest 的 tmp_path fixture 来创建一个临时数据库路径
     db_path = tmp_path / "test_dedup.db"
-
-    # 模拟 config_manager，使其返回我们的临时路径
-    # 我们使用了 pytest 的 monkeypatch fixture 来动态修改配置
-    config_manager.config["deduplication_db"] = {"path": str(db_path)}
+    mock_config_manager = MagicMock()
+    # 让模拟的 get 方法返回包含临时数据库路径的字典
+    mock_config_manager.get.return_value = {"path": str(db_path)}
 
     # 2. 执行与验证 (阶段一): 初始化
-    dedup_db = DeduplicationDB()
+    # 通过依赖注入传入模拟的 config_manager
+    dedup_db = DeduplicationDB(config_manager=mock_config_manager)
     assert db_path.exists()  # 验证数据库文件是否被成功创建
 
     # 3. 执行与验证 (阶段二): 添加和检查链接

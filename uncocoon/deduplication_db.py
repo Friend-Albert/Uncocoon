@@ -13,11 +13,16 @@ class DeduplicationDB:
     该数据库仅用于存储已处理文章的链接，以防止重复处理。
     """
 
-    def __init__(self):
+    def __init__(self, config_manager=None):
         """
         初始化 DeduplicationDB 实例。
+
+        Args:
+            config_manager: 配置管理器实例。主要用于测试中的依赖注入。
         """
-        config_manager = get_config_manager()
+        if config_manager is None:
+            config_manager = get_config_manager()
+
         dedup_config = config_manager.get("deduplication_db", {})
         self.db_path = dedup_config.get("path", "dedup.db")
         self._create_connection()

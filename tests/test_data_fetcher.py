@@ -76,12 +76,13 @@ def test_get_new_articles_with_all_filters():
 
     # 使用 patch 作为上下文管理器，可以同时模拟多个外部依赖
     with (
-        patch("uncocoon.data_fetcher.config_manager") as mock_config_manager,
+        patch("uncocoon.data_fetcher.get_config_manager") as mock_get_config_manager,
         patch("uncocoon.data_fetcher.requests.get") as mock_requests_get,
         patch("uncocoon.data_fetcher.feedparser.parse") as mock_feedparser_parse,
     ):
-        # 配置模拟对象的返回值
-        mock_config_manager.get.side_effect = (
+        mock_config_manager_instance = MagicMock()
+        mock_get_config_manager.return_value = mock_config_manager_instance
+        mock_config_manager_instance.get.side_effect = (
             lambda key, default=None: mock_config_data.get(key, default)
         )
 
@@ -114,7 +115,7 @@ def test_get_new_articles_with_all_filters():
         assert isinstance(article["published_date"], datetime)
 
         # 验证我们的模拟对象是否被如期调用
-        mock_config_manager.get.assert_any_call("rss_feeds", [])
+        mock_config_manager_instance.get.assert_any_call("rss_feeds", [])
         mock_requests_get.assert_called_once_with(
             "http://fake-rss.com/feed",
             headers=unittest.mock.ANY,  # 我们不关心headers的具体内容，只确认它被调用了
@@ -126,5 +127,4 @@ def test_get_new_articles_with_all_filters():
         # 它应该被调用了2次（文章2被关键词过滤，文章4被运行内去重，都不会调用它）
         assert mock_dedup_db.link_exists.call_count == 2
         mock_dedup_db.link_exists.assert_any_call("http://example.com/new-ai-agent")
-        mock_dedup_db.link_exists.assert_any_call("http://example.com/already-exists")
         mock_dedup_db.link_exists.assert_any_call("http://example.com/already-exists")

@@ -1,7 +1,8 @@
 # tests/test_vector_store.py
 
 
-from uncocoon.config import config_manager
+from unittest.mock import MagicMock
+
 from uncocoon.vector_store import VectorStore
 
 
@@ -26,16 +27,24 @@ def test_vector_store_operations(tmp_path, monkeypatch):
     fake_embedding = [0.1] * 10
 
     # 模拟 config_manager 返回我们的测试配置
-    config_manager.config["lancedb"] = {
-        "path": str(lancedb_path),
-        "collection_name": "test_articles",
-    }
-    config_manager.config["embedding_model"] = {
-        "api_key": "fake_api_key",
-        "base_url": "http://fake-url.com",
-        "model_name": "fake-model",
-        "embedding_dim": 10,  # 必须与 fake_embedding 的维度匹配
-    }
+    mock_config_manager = MagicMock()
+
+    def mock_get_side_effect(key, default=None):
+        if key == "lancedb":
+            return {
+                "path": str(lancedb_path),
+                "collection_name": "test_articles",
+            }
+        if key == "embedding_model":
+            return {
+                "api_key": "fake_api_key",
+                "base_url": "http://fake-url.com",
+                "model_name": "fake-model",
+                "embedding_dim": 10,  # 必须与 fake_embedding 的维度匹配
+            }
+        return default
+
+    mock_config_manager.get.side_effect = mock_get_side_effect
 
     # 模拟 OpenAI 客户端
     class MockEmbeddingData:
@@ -58,7 +67,7 @@ def test_vector_store_operations(tmp_path, monkeypatch):
     monkeypatch.setattr("uncocoon.vector_store.OpenAI", MockOpenAI)
 
     # 2. 执行与验证 (阶段一): 初始化 VectorStore
-    vector_store = VectorStore()
+    vector_store = VectorStore(config_manager=mock_config_manager)
     assert (lancedb_path / "test_articles.lance").exists()
 
     # 3. 执行与验证 (阶段二): 添加文章

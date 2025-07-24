@@ -1,5 +1,5 @@
 # /Users/carpediem/project/Uncocoon/smartbrief/vector_store.py
-from typing import List
+from typing import Any, List, Optional
 
 import lancedb
 import pandas as pd
@@ -17,12 +17,19 @@ class VectorStore:
     该类封装了向量的创建、存储和检索，为RAG功能提供核心支持。
     """
 
-    def __init__(self):
+    def __init__(self, config_manager: Optional[Any] = None):
         """
         初始化 VectorStore 实例，并从配置文件正确加载所有API参数。
+
+        Args:
+            config_manager (Optional[Any]): 配置管理器实例。
+                如果为 None，则会获取全局实例。主要用于测试中的依赖注入。
         """
+        # 如果没有提供 config_manager，则获取全局实例
+        if config_manager is None:
+            config_manager = get_config_manager()
+
         # --- LanceDB 配置 ---
-        config_manager = get_config_manager()
         db_config = config_manager.get("lancedb", {})
         self.db_path = db_config.get("path", "./lancedb_db")
         self.collection_name = db_config.get("collection_name", "articles")

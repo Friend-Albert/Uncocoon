@@ -118,8 +118,8 @@ class LLMProcessor:
                 "prompt_tokens": usage1.prompt_tokens,
                 "completion_tokens": usage1.completion_tokens,
             }
-            self.total_usage["prompt_tokens"] += usage.get("prompt_tokens", 0)
-            self.total_usage["completion_tokens"] += usage.get("completion_tokens", 0)
+            self.total_usage["prompt_tokens"] += usage1.prompt_tokens
+            self.total_usage["completion_tokens"] += usage1.completion_tokens
 
             result_stage1 = json.loads(response_stage1.choices[0].message.content)
             importance = result_stage1.get("importance")

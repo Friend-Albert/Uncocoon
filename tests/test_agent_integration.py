@@ -2,10 +2,13 @@
 
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
-from uncocoon.agent import UncocoonAgent
+from uncocoon.agent import SmartBriefScheduler
+from uncocoon.database import Database
+from uncocoon.deduplication_db import DeduplicationDB
 from uncocoon.llm_processor import LLMConnectionError
+from uncocoon.vector_store import VectorStore
 
 
 class TestAgentIntegration(unittest.TestCase):
@@ -28,16 +31,29 @@ class TestAgentIntegration(unittest.TestCase):
             # 我们在这里“patch”掉真实会产生网络请求或需要复杂设置的模块
             # 但保留了配置加载和对象创建的逻辑
             with (
-                patch("uncocoon.database.Database"),
-                patch("uncocoon.deduplication_db.DeduplicationDB"),
-                patch("uncocoon.vector_store.VectorStore"),
+                patch(
+                    "uncocoon.database.Database",
+                    return_value=MagicMock(spec=Database, db_path="/tmp/test.db"),
+                ),
+                patch(
+                    "uncocoon.deduplication_db.DeduplicationDB",
+                    return_value=MagicMock(
+                        spec=DeduplicationDB, db_path="/tmp/test_dedup.db"
+                    ),
+                ),
+                patch(
+                    "uncocoon.vector_store.VectorStore",
+                    return_value=MagicMock(
+                        spec=VectorStore, db_path="/tmp/test_lancedb"
+                    ),
+                ),
                 patch("uncocoon.notifier.Notifier"),
             ):
                 # 尝试初始化 Agent
-                agent = UncocoonAgent()
+                agent = SmartBriefScheduler()
 
                 # 验证 Agent 和其核心组件是否被成功创建
-                self.assertIsInstance(agent, UncocoonAgent)
+                self.assertIsInstance(agent, SmartBriefScheduler)
                 # 由于我们 patch 了 LLMProcessor，所以这里不做实例检查
 
         except (FileNotFoundError, LLMConnectionError, KeyError) as e:

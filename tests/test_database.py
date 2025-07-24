@@ -1,8 +1,8 @@
 # tests/test_database.py
 
 from datetime import datetime, timedelta
+from unittest.mock import MagicMock
 
-from uncocoon.config import config_manager
 from uncocoon.database import Database
 
 
@@ -12,10 +12,13 @@ def test_database_operations(tmp_path):
     """
     # 1. 准备 (Arrange)
     db_path = tmp_path / "test_main.db"
-    config_manager.config["database"] = {"path": str(db_path)}
+    mock_config_manager = MagicMock()
+    # 让模拟的 get 方法返回包含临时数据库路径的字典
+    mock_config_manager.get.return_value = {"db_path": str(db_path)}
 
     # 2. 执行与验证 (阶段一): 初始化
-    db = Database()
+    # 通过依赖注入传入模拟的 config_manager
+    db = Database(config_manager=mock_config_manager)
     assert db_path.exists()
 
     # 3. 执行与验证 (阶段二): 保存和获取文章
