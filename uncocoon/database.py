@@ -358,6 +358,22 @@ class Database:
             logger.error(f"获取文章统计信息时出错: {e}")
         return stats
 
+    def get_all_articles_for_indexing(self) -> List[Dict[str, Any]]:
+        """
+        获取所有文章的核心信息，用于构建检索索引。
+        """
+        sql = "SELECT id, summary, content FROM articles WHERE summary IS NOT NULL"
+        try:
+            cursor = self.conn.execute(sql)
+            articles = [dict(row) for row in cursor.fetchall()]
+            # 将 id 重命名为 article_id 以匹配 retriever 的期望
+            for article in articles:
+                article["article_id"] = article.pop("id")
+            return articles
+        except sqlite3.Error as e:
+            logger.error(f"获取所有文章用于索引时出错: {e}")
+            return []
+
     def delete_old_articles(self, days: int):
         try:
             beijing_tz = timezone("Asia/Shanghai")

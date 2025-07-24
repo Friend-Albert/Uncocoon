@@ -21,12 +21,14 @@ def test_deduplication_db_operations(tmp_path):
     # 使用 pytest 的 tmp_path fixture 来创建一个临时数据库路径
     db_path = tmp_path / "test_dedup.db"
     mock_config_manager = MagicMock()
-    # 让模拟的 get 方法返回包含临时数据库路径的字典
-    mock_config_manager.get.return_value = {"path": str(db_path)}
+    # 让模拟的 get 方法在被请求 'database' 时，返回包含临时路径的字典
+    mock_config_manager.get.return_value = {"dedup_path": str(db_path)}
 
     # 2. 执行与验证 (阶段一): 初始化
     # 通过依赖注入传入模拟的 config_manager
     dedup_db = DeduplicationDB(config_manager=mock_config_manager)
+    # 验证 get 方法被正确调用
+    mock_config_manager.get.assert_called_once_with("database", {})
     assert db_path.exists()  # 验证数据库文件是否被成功创建
 
     # 3. 执行与验证 (阶段二): 添加和检查链接

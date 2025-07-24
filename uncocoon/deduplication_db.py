@@ -23,8 +23,8 @@ class DeduplicationDB:
         if config_manager is None:
             config_manager = get_config_manager()
 
-        dedup_config = config_manager.get("deduplication_db", {})
-        self.db_path = dedup_config.get("path", "dedup.db")
+        dedup_config = config_manager.get("database", {})
+        self.db_path = dedup_config.get("dedup_path", "dedup.db")
         self._create_connection()
         self.initialize_db()
 

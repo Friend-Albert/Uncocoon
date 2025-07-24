@@ -1,4 +1,5 @@
 # smartbrief/core.py
+
 from datetime import datetime
 
 from uncocoon.config import get_config_manager
@@ -8,7 +9,9 @@ from uncocoon.deduplication_db import DeduplicationDB
 from uncocoon.llm_processor import LLMConnectionError, LLMProcessor
 from uncocoon.logger_config import logger
 from uncocoon.notifier import Notifier
-from uncocoon.vector_store import VectorStore
+from uncocoon.reporting import Reporting
+from uncocoon.retriever import HybridRetriever
+from uncocoon.vector_store import VectorStore  # 重新添加导入
 
 
 class CostEstimator:
@@ -38,14 +41,23 @@ class SmartBriefCore:
 
     def __init__(self):
         logger.info("正在初始化 SmartBrief 核心业务逻辑...")
+        self.config_manager = get_config_manager()
         self.db = Database()
         self.dedup_db = DeduplicationDB()
         self.fetcher = DataFetcher(self.dedup_db)
         self.processor = LLMProcessor()
+
+        # 首先实例化VectorStore，它负责连接和创建表
         self.vector_store = VectorStore()
+
+        # 然后将VectorStore中已经准备好的table对象注入到HybridRetriever
+        self.retriever = HybridRetriever(table=self.vector_store.table)
+
+        # 实例化报告模块，并注入依赖
+        self.reporting = Reporting(self.db, self.retriever, self.processor)
+
         self.notifier = Notifier()
         self.cost_estimator = CostEstimator()
-        self.config_manager = get_config_manager()
         logger.info("所有核心业务模块已初始化。")
 
     def process_new_articles_task(self):
@@ -86,6 +98,7 @@ class SmartBriefCore:
 
                     if article_id:
                         processed_in_this_run += 1
+                        # 启用文章摘要的向量化存储
                         summary_for_embedding = llm_result.get("summary")
                         if summary_for_embedding:
                             self.vector_store.add_article(
@@ -94,7 +107,7 @@ class SmartBriefCore:
                         logger.info(
                             f"已处理文章: {article['title']}-"
                             f"{llm_result.get('importance')}-"
-                            f"{total_tokens} tokens-LanceDB_ID{article_id}"
+                            f"{total_tokens} tokens-DB_ID{article_id}"
                         )
                     else:
                         logger.warning(
@@ -144,13 +157,13 @@ class SmartBriefCore:
                 + processed_article_counts.get("low", 0) * 1
             )
 
+            # 启用简报的向量化存储
             briefing_data_for_persistence = {
                 "generation_date": datetime.now().isoformat(),
                 "importance_score": importance_score,
                 "token_usage": usage_data,
                 "briefing": analysis,
             }
-
             try:
                 self.vector_store.add_briefing(briefing_data_for_persistence)
             except Exception as e:
@@ -194,7 +207,9 @@ class SmartBriefCore:
         logger.info("--- [任务结束] ---")
 
     def delete_old_articles_task(self):
-        """删除超过配置天数的旧文章。"""
+        """
+        删除超过配置天数的旧文章。
+        """
         retention_days = self.config_manager.get("database", {}).get(
             "retention_days", 90
         )
@@ -213,34 +228,18 @@ class SmartBriefCore:
 
     def generate_report_for_topic(self, topic: str):
         """
-        根据给定主题生成报告。
-        这是一个新的方法，用于API按需触发报告生成。
+        根据给定主题生成报告，这是API的直接入口点。
         """
-        logger.info(f"--- [任务开始] 为主题 '{topic}' 生成报告 ---")
-        # 这里将集成RAG管道，目前先用一个简单的模拟
-        # 实际实现中，这里会调用向量检索、BM25、重排等逻辑
-        # 然后将相关文章传递给LLMProcessor生成报告
+        logger.info(f"--- [API任务开始] 为主题 '{topic}' 生成报告 ---")
         try:
-            # 模拟从向量库或数据库获取相关文章
-            # 实际这里会是复杂的RAG逻辑
-            relevant_articles = self.vector_store.search_articles(topic, top_k=5)
-            if not relevant_articles:
-                logger.warning(f"未找到与主题 '{topic}' 相关的文章。")
-                return {"status": "failed", "message": "未找到相关文章"}
-
-            # 假设LLMProcessor有一个方法可以根据文章列表生成报告
-            # 这里的 generate_report_from_articles 是一个占位符，需要LLMProcessor实现
-            report_content = self.processor.generate_report_from_articles(
-                relevant_articles, topic
-            )
+            # The core logic is now delegated to the reporting module
+            report_content = self.reporting.generate_topic_report(topic)
             if report_content:
-                logger.info(f"成功为主题 '{topic}' 生成报告。")
-                return {"status": "success", "report": report_content}
+                logger.info(f"成功为主题 '{topic}' 生成并存储报告。")
+                # We can add notifications here later
             else:
                 logger.error(f"为主题 '{topic}' 生成报告失败。")
-                return {"status": "failed", "message": "报告生成失败"}
         except Exception as e:
-            logger.error(f"生成报告时发生错误: {e}", exc_info=True)
-            return {"status": "error", "message": str(e)}
+            logger.error(f"生成报告任务发生严重错误: {e}", exc_info=True)
         finally:
-            logger.info(f"--- [任务结束] 为主题 '{topic}' 生成报告 ---")
+            logger.info(f"--- [API任务结束] 为主题 '{topic}' 的报告生成 ---")

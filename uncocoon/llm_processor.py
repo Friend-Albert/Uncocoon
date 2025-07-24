@@ -212,8 +212,9 @@ class LLMProcessor:
             f"请根据以下重点新闻列表生成一份市场分析报告：\n\n{article_summaries}"
         )
 
+        raw_content = ""  # 初始化为空字符串，确保在异常情况下也能被引用
         try:
-            response = self.client.chat.com.completions.create(
+            response = self.client.chat.completions.create(
                 model=self.model_name,
                 messages=[
                     {"role": "system", "content": self.system_prompt_briefing},
@@ -222,14 +223,19 @@ class LLMProcessor:
                 response_format={"type": "json_object"},
                 temperature=0.7,
             )
-            analysis = json.loads(response.choices[0].message.content)
+            raw_content = response.choices[0].message.content
+            analysis = json.loads(raw_content)
             usage = response.usage
             self.total_usage["prompt_tokens"] += usage.prompt_tokens
             self.total_usage["completion_tokens"] += usage.completion_tokens
             logger.info("简报宏观分析已生成。")
             return analysis
+        except json.JSONDecodeError as e:
+            logger.error(f"生成简报分析时JSON解析失败: {e}")
+            logger.error(f"LLM返回的原始数据 (无法解析): {raw_content}")
+            return None
         except Exception as e:
-            logger.error(f"生成简报分析时出错: {e}")
+            logger.error(f"生成简报分析时出现未知错误: {e}")
             return None
 
     def get_stat(self):
