@@ -1,9 +1,7 @@
 import os
-import re
 from typing import Any, Dict
 
 import yaml
-from dotenv import dotenv_values
 
 from uncocoon.logger_config import logger
 
@@ -33,30 +31,7 @@ class ConfigManager:
             with open(self.path, "r", encoding="utf-8") as f:
                 config = yaml.safe_load(f) or {}
 
-            env_vars = dotenv_values()
-
-            def _substitute_env_vars(value):
-                if isinstance(value, str):
-                    # 查找并替换 ${VAR_NAME} 模式
-                    match = re.match(r"^\$\{(\w+)\}$", value)
-                    if match:
-                        var_name = match.group(1)
-                        if var_name in env_vars:
-                            return env_vars[var_name]
-                        else:
-                            logger.warning(
-                                f"环境变量 '{var_name}' 在 .env 文件中未找到。"
-                            )
-                            return value
-                    return value
-                elif isinstance(value, dict):
-                    return {k: _substitute_env_vars(v) for k, v in value.items()}
-                elif isinstance(value, list):
-                    return [_substitute_env_vars(item) for item in value]
-                else:
-                    return value
-
-            return _substitute_env_vars(config)
+            return config
 
         except FileNotFoundError:
             logger.error(f"配置文件未找到: {self.path}")
