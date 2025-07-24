@@ -15,16 +15,16 @@
   - **子任务**: 
     - [x] **引入单元测试 (Unit Testing)**: 使用 `pytest` 对独立的、无外部依赖的模块进行测试。
     - [x] **引入覆盖率度量 (Test Coverage)**: 使用 `pytest-cov` 生成覆盖率报告，量化测试水平，指导测试编写。
-    - [ ] **引入集成测试 (Integration Testing)**: 在API层级，对多个模块协同工作的完整业务流程进行测试。
+    - [x] **引入集成测试 (Integration Testing)**: 在API层级，对多个模块协同工作的完整业务流程进行测试。
 
 - [x] **任务3: 引入自动化代码检查与CI**
   - **选型**: `Ruff` (Linting & Formatting) + `GitHub Actions` (CI)
 
-- [ ] **任务4: 建立安全的密钥管理**
+- [x] **任务4: 建立安全的密钥管理**
   - **选型**: **`python-dotenv`**
   - **原因**: 将 `API_KEY` 等敏感信息存储在 `.env` 文件中，而不是硬编码在代码或 `config.yaml` 里。`.env` 文件将被 `.gitignore` 忽略，绝不提交到版本库，这是保障密钥安全的基础实践。
 
-- [ ] **任务5: 引入本地预提交钩子 (Pre-commit Hooks)**
+- [x] **任务5: 引入本地预提交钩子 (Pre-commit Hooks)**
   - **选型**: **`pre-commit`**
   - **原因**: 在代码提交到本地仓库前，自动运行 `Ruff` 等检查，确保只有符合规范的代码才能被提交。这能有效减少 CI 失败，提升开发效率。
 
@@ -37,8 +37,8 @@
   - **选型**: `FastAPI` + `Pydantic` + 内置 `BackgroundTasks`
   - **具体步骤**:
     - [x] **搭建基础服务**: 创建 `FastAPI` 应用实例，并与 Agent 一同启动。
-    - [ ] **设计和实现API端点**: 使用 `Pydantic` 定义请求和响应的数据模型，至少实现一个用于触发RAG报告生成的端点 (如 `/api/v1/report`)。
-    - [ ] **实现后台任务**: 对于耗时的报告生成任务，使用 `BackgroundTasks` 将其放入后台执行，立即返回任务ID给用户，避免API长时阻塞。
+    - [x] **设计和实现API端点**: 使用 `Pydantic` 定义请求和响应的数据模型，至少实现一个用于触发RAG报告生成的端点 (如 `/api/v1/report`)。
+    - [x] **实现后台任务**: 对于耗时的报告生成任务，使用 `BackgroundTasks` 将其放入后台执行，立即返回任务ID给用户，避免API长时阻塞。
 
 - [ ] **任务2: (AI亮点) 实现混合检索与重排的智能RAG管道 (Hybrid Retrieval & Re-ranking RAG Pipeline)**
   - **目标**: 解决传统向量检索（Vector Search）的固有缺陷（如对关键词不敏感、语义理解偏差），构建一个更精准、更鲁棒、成本效益更高的多阶段智能检索系统。

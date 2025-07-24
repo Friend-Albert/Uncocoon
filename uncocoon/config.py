@@ -5,7 +5,7 @@ from typing import Any, Dict
 import yaml
 from dotenv import dotenv_values
 
-from smartbrief.logger_config import logger
+from uncocoon.logger_config import logger
 
 
 class ConfigManager:
@@ -134,4 +134,11 @@ class ConfigManager:
 
 
 # 创建一个全局ConfigManager实例，供整个应用程序使用
-config_manager = ConfigManager()
+_config_manager_instance = None
+
+
+def get_config_manager():
+    global _config_manager_instance
+    if _config_manager_instance is None:
+        _config_manager_instance = ConfigManager()
+    return _config_manager_instance

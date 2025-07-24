@@ -4,15 +4,15 @@ import multiprocessing
 
 import uvicorn
 
-from smartbrief.agent import SmartBriefAgent
-from smartbrief.api.server import app  # 导入 FastAPI app
-from smartbrief.logger_config import logger
+from uncocoon.agent import SmartBriefScheduler
+from uncocoon.api.server import app  # 导入 FastAPI app
+from uncocoon.logger_config import logger
 
 
 def run_agent():
-    """运行 SmartBriefAgent 的目标函数。"""
-    logger.info("启动 SmartBriefAgent 子进程...")
-    agent = SmartBriefAgent()
+    """运行 SmartBriefScheduler 的目标函数。"""
+    logger.info("启动 SmartBriefScheduler 子进程...")
+    agent = SmartBriefScheduler()
     agent.run()
 
 

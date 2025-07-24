@@ -4,7 +4,7 @@ import unittest
 from datetime import datetime
 from unittest.mock import MagicMock, patch
 
-from smartbrief.data_fetcher import DataFetcher
+from uncocoon.data_fetcher import DataFetcher
 
 
 def test_get_new_articles_with_all_filters():
@@ -76,9 +76,9 @@ def test_get_new_articles_with_all_filters():
 
     # 使用 patch 作为上下文管理器，可以同时模拟多个外部依赖
     with (
-        patch("smartbrief.data_fetcher.config_manager") as mock_config_manager,
-        patch("smartbrief.data_fetcher.requests.get") as mock_requests_get,
-        patch("smartbrief.data_fetcher.feedparser.parse") as mock_feedparser_parse,
+        patch("uncocoon.data_fetcher.config_manager") as mock_config_manager,
+        patch("uncocoon.data_fetcher.requests.get") as mock_requests_get,
+        patch("uncocoon.data_fetcher.feedparser.parse") as mock_feedparser_parse,
     ):
         # 配置模拟对象的返回值
         mock_config_manager.get.side_effect = (

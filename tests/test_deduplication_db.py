@@ -2,8 +2,8 @@
 
 from datetime import datetime, timedelta
 
-from smartbrief.config import config_manager
-from smartbrief.deduplication_db import DeduplicationDB
+from uncocoon.config import config_manager
+from uncocoon.deduplication_db import DeduplicationDB
 
 
 def test_deduplication_db_operations(tmp_path):

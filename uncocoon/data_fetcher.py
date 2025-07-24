@@ -8,10 +8,10 @@ from typing import Any, Dict, List, Optional, Tuple
 import feedparser
 import requests
 
-from smartbrief.config import config_manager
+from uncocoon.config import get_config_manager
 
 # 导入共享的 logger
-from smartbrief.logger_config import logger
+from uncocoon.logger_config import logger
 
 
 class DataFetcher:
@@ -67,6 +67,7 @@ class DataFetcher:
             bool: 如果关键词列表为空或文章内容包含任一关键词，则返回 True。
                   否则返回 False。
         """
+        config_manager = get_config_manager()
         filter_keywords = config_manager.get("filter_keywords", [])
         # 如果配置文件中没有提供 filter_keywords，则认为所有文章都通过过滤
         if not filter_keywords:
@@ -87,6 +88,7 @@ class DataFetcher:
         """
         successful_feeds = []
         failed_feeds = []
+        config_manager = get_config_manager()
         rss_feeds = config_manager.get("rss_feeds", [])
         logger.info(f"开始检查 {len(rss_feeds)} 个 RSS 源的可用性...")
         for feed_url in rss_feeds:
@@ -141,7 +143,7 @@ class DataFetcher:
         feeds_to_fetch = (
             self.session_rss_feeds
             if self.session_rss_feeds is not None
-            else config_manager.get("rss_feeds", [])
+            else get_config_manager().get("rss_feeds", [])
         )
         logger.info(f"开始从 {len(feeds_to_fetch)} 个 RSS 源获取文章...")
 

@@ -1,0 +1,137 @@
+# /Users/carpediem/project/Uncocoon/smartbrief/agent.py
+
+from apscheduler.schedulers.blocking import BlockingScheduler
+from apscheduler.triggers.cron import CronTrigger
+
+from uncocoon.config import get_config_manager
+from uncocoon.core import SmartBriefCore  # 导入 SmartBriefCore
+from uncocoon.logger_config import logger
+
+
+class SmartBriefScheduler:
+    """
+    SmartBrief 的调度器，负责安排和运行定时任务。
+    """
+
+    def __init__(self):
+        logger.info("正在初始化 SmartBrief 调度器...")
+        self.core = SmartBriefCore()  # 实例化核心业务逻辑类
+        self.scheduler = BlockingScheduler(timezone="Asia/Shanghai")
+        logger.info("调度器和核心业务模块已初始化。")
+
+    def process_new_articles_task(self):
+        """
+        获取、处理、存储和向量化新文章的主要任务。
+        """
+        self.core.process_new_articles_task()
+
+    def generate_and_send_briefing_task(self):
+        """
+        生成并发送预定简报的任务。
+        """
+        self.core.generate_and_send_briefing_task()
+
+    def log_db_stats_task(self):
+        """记录当前数据库统计信息。"""
+        self.core.log_db_stats_task()
+
+    def delete_old_articles_task(self):
+        """删除超过配置天数的旧文章。"""
+        self.core.delete_old_articles_task()
+
+    def delete_old_dedup_links_task(self):
+        """从去重数据库中删除旧链接。"""
+        self.core.delete_old_dedup_links_task()
+
+    def _schedule_jobs(self):
+        """
+        根据当前配置清除并重新向调度程序添加所有作业。
+        """
+        config_manager_instance = get_config_manager()
+        fetch_interval = config_manager_instance.get("scheduler", {}).get(
+            "fetch_interval_minutes", 60
+        )
+        self.scheduler.add_job(
+            self.process_new_articles_task,
+            "interval",
+            minutes=fetch_interval,
+            id="process_new_articles",
+        )
+
+        briefing_times = config_manager_instance.get("scheduler", {}).get(
+            "briefing_times", ["08:00", "18:00"]
+        )
+        for i, b_time in enumerate(briefing_times):
+            hour, minute = b_time.split(":")
+            self.scheduler.add_job(
+                self.generate_and_send_briefing_task,
+                CronTrigger(hour=int(hour), minute=int(minute)),
+                id=f"generate_briefing_{i}",
+            )
+
+        log_interval = config_manager_instance.get("scheduler", {}).get(
+            "log_interval_minutes", 10
+        )
+        self.scheduler.add_job(
+            self.log_db_stats_task,
+            "interval",
+            minutes=log_interval,
+            id="log_db_stats",
+        )
+        self.scheduler.add_job(
+            self.delete_old_articles_task,
+            CronTrigger(hour=7, minute=0),
+            id="delete_old_articles",
+        )
+        self.scheduler.add_job(
+            self.delete_old_dedup_links_task,
+            CronTrigger(hour=7, minute=5),
+            id="delete_old_dedup_links",
+        )
+
+        logger.info("所有作业已根据当前配置重新加载。")
+
+    def _reload_config_and_reschedule_task(self):
+        """
+        定期重新加载配置，并在文件更改时重新安排作业。
+        """
+        config_manager = get_config_manager()
+        if config_manager.reload_if_changed():
+            logger.info("检测到配置更改，正在重新加载所有计划作业...")
+            for job in self.scheduler.get_jobs():
+                if job.id != "reload_config":
+                    job.remove()
+            self._schedule_jobs()
+
+    def run(self):
+        """
+        启动调度器、安排作业并运行主循环。
+        """
+        logger.info("SmartBrief 调度器正在启动。")
+
+        # Schedule the core tasks
+        self._schedule_jobs()
+
+        # Schedule the config reloader
+        self.scheduler.add_job(
+            self._reload_config_and_reschedule_task,
+            "interval",
+            minutes=1,
+            id="reload_config",
+        )
+
+        logger.info("调度器已配置。")
+
+        try:
+            # Run the main task once immediately on startup
+            self.process_new_articles_task()
+            self.log_db_stats_task()
+
+            logger.info("SmartBrief 调度器已启动。等待计划作业...")
+            self.scheduler.start()
+        except (KeyboardInterrupt, SystemExit):
+            logger.info("SmartBrief 调度器正在关闭。")
+        finally:
+            if self.scheduler.running:
+                logger.info("正在关闭调度器...")
+                self.scheduler.shutdown()

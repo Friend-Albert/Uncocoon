@@ -1,8 +1,8 @@
 # tests/test_vector_store.py
 
 
-from smartbrief.config import config_manager
-from smartbrief.vector_store import VectorStore
+from uncocoon.config import config_manager
+from uncocoon.vector_store import VectorStore
 
 
 def test_vector_store_operations(tmp_path, monkeypatch):
@@ -55,7 +55,7 @@ def test_vector_store_operations(tmp_path, monkeypatch):
             self.embeddings = MockEmbeddings()
 
     # 使用 monkeypatch 来替换真实的 OpenAI 客户端
-    monkeypatch.setattr("smartbrief.vector_store.OpenAI", MockOpenAI)
+    monkeypatch.setattr("uncocoon.vector_store.OpenAI", MockOpenAI)
 
     # 2. 执行与验证 (阶段一): 初始化 VectorStore
     vector_store = VectorStore()

@@ -2,8 +2,8 @@
 
 from datetime import datetime, timedelta
 
-from smartbrief.config import config_manager
-from smartbrief.database import Database
+from uncocoon.config import config_manager
+from uncocoon.database import Database
 
 
 def test_database_operations(tmp_path):

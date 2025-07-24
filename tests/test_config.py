@@ -4,7 +4,7 @@ import time
 
 import yaml
 
-from smartbrief.config import ConfigManager
+from uncocoon.config import ConfigManager
 
 # Pytest Fixture `tmp_path` 会自动提供一个临时目录对象
 

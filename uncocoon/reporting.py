@@ -1,10 +1,10 @@
 # /Users/carpediem/project/Uncocoon/smartbrief/reporting.py
 from typing import Optional
 
-from smartbrief.database import Database
-from smartbrief.llm_processor import LLMProcessor
-from smartbrief.logger_config import logger
-from smartbrief.vector_store import VectorStore
+from uncocoon.database import Database
+from uncocoon.llm_processor import LLMProcessor
+from uncocoon.logger_config import logger
+from uncocoon.vector_store import VectorStore
 
 
 class Reporting:

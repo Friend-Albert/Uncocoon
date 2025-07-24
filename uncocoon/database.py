@@ -6,10 +6,12 @@ import sqlite3
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional
 
-from smartbrief.config import config_manager
+from pytz import timezone
+
+from uncocoon.config import get_config_manager
 
 # 导入共享的 logger
-from smartbrief.logger_config import logger
+from uncocoon.logger_config import logger
 
 
 class Database:
@@ -21,8 +23,9 @@ class Database:
         """
         初始化 Database 实例，并确保数据库已初始化。
         """
+        config_manager = get_config_manager()
         db_config = config_manager.get("database", {})
-        self.db_path = db_config.get("path", "smartbrief.db")
+        self.db_path = db_config.get("db_path", "uncocoon.db")
 
         # 检查数据库文件是否存在
         db_existed = os.path.exists(self.db_path)
@@ -73,7 +76,7 @@ class Database:
                         completion_tokens INTEGER DEFAULT 0,
                         is_sent_in_briefing BOOLEAN DEFAULT 0,
                         is_sent_as_alert BOOLEAN DEFAULT 0,
-                        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                        created_at DATETIME
                     )
                 """
                 )
@@ -82,7 +85,7 @@ class Database:
                     CREATE TABLE IF NOT EXISTS article_contents (
                         article_id INTEGER PRIMARY KEY,
                         full_content TEXT NOT NULL,
-                        fetched_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                        fetched_at DATETIME,
                         FOREIGN KEY(article_id)
                         REFERENCES articles(id) ON DELETE CASCADE
                     )
@@ -95,7 +98,7 @@ class Database:
                         task_type TEXT NOT NULL,
                         prompt_tokens INTEGER NOT NULL,
                         completion_tokens INTEGER NOT NULL,
-                        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                        created_at DATETIME
                     )
                 """
                 )
@@ -107,7 +110,7 @@ class Database:
                         topic TEXT NOT NULL,
                         report_content TEXT NOT NULL,
                         source_article_ids TEXT NOT NULL, -- 存储为 JSON 字符串
-                        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                        created_at DATETIME
                     )
                 """
                 )
@@ -130,13 +133,21 @@ class Database:
             Optional[int]: 如果成功，返回新报告的ID，否则返回None。
         """
         sql = """ INSERT INTO analysis_reports(
-                    topic, report_content, source_article_ids
-                  ) VALUES(?,?,?)"""
+                    topic, report_content, source_article_ids, created_at
+                  ) VALUES(?,?,?,?)"""
         try:
             with self.conn:
                 source_ids_json = json.dumps(source_article_ids)
+                beijing_tz = timezone("Asia/Shanghai")
+                now_beijing = datetime.now(beijing_tz)
                 cursor = self.conn.execute(
-                    sql, (topic, report_content, source_ids_json)
+                    sql,
+                    (
+                        topic,
+                        report_content,
+                        source_ids_json,
+                        now_beijing.strftime("%Y-%m-%d %H:%M:%S"),
+                    ),
                 )
                 return cursor.lastrowid
         except sqlite3.Error as e:
@@ -153,8 +164,8 @@ class Database:
     ) -> Optional[int]:
         sql_articles = """ INSERT INTO articles(
                                title, link, published_time, importance, summary,
-                               entities, prompt_tokens, completion_tokens
-                           ) VALUES(?,?,?,?,?,?,?,?)"""
+                               entities, prompt_tokens, completion_tokens, created_at
+                           ) VALUES(?,?,?,?,?,?,?,?,?)"""
         sql_contents = """INSERT INTO article_contents(
                             article_id, full_content
                         ) VALUES(?,?)"""
@@ -164,6 +175,8 @@ class Database:
                 entities_json = json.dumps(
                     llm_result.get("entities", []), ensure_ascii=False
                 )
+                beijing_tz = timezone("Asia/Shanghai")
+                now_beijing = datetime.now(beijing_tz)
                 cursor.execute(
                     sql_articles,
                     (
@@ -175,6 +188,7 @@ class Database:
                         entities_json,
                         usage_data.get("prompt_tokens", 0),
                         usage_data.get("completion_tokens", 0),
+                        now_beijing.strftime("%Y-%m-%d %H:%M:%S"),
                     ),
                 )
                 article_id = cursor.lastrowid
@@ -220,11 +234,21 @@ class Database:
         self, task_type: str, prompt_tokens: int, completion_tokens: int
     ):
         sql = """ INSERT INTO usage_stats(
-                    task_type, prompt_tokens, completion_tokens
-                  ) VALUES(?,?,?)"""
+                    task_type, prompt_tokens, completion_tokens, created_at
+                  ) VALUES(?,?,?,?)"""
         try:
             with self.conn:
-                self.conn.execute(sql, (task_type, prompt_tokens, completion_tokens))
+                beijing_tz = timezone("Asia/Shanghai")
+                now_beijing = datetime.now(beijing_tz)
+                self.conn.execute(
+                    sql,
+                    (
+                        task_type,
+                        prompt_tokens,
+                        completion_tokens,
+                        now_beijing.strftime("%Y-%m-%d %H:%M:%S"),
+                    ),
+                )
         except sqlite3.Error as e:
             logger.error(f"保存 token 使用情况时出错: {e}")
 
@@ -308,7 +332,8 @@ class Database:
 
     def delete_old_articles(self, days: int):
         try:
-            cutoff_date = datetime.now() - timedelta(days=days)
+            beijing_tz = timezone("Asia/Shanghai")
+            cutoff_date = datetime.now(beijing_tz) - timedelta(days=days)
             cutoff_date_str = cutoff_date.strftime("%Y-%m-%d %H:%M:%S")
             with self.conn:
                 cursor = self.conn.execute(

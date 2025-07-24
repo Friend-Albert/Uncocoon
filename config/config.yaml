@@ -17,7 +17,7 @@ filter_keywords:
 text_model:
   api_key:  ${TEXT_MODEL_API_KEY}  # !!! IMPORTANT: Replace with your actual key
   base_url:  'https://ark.cn-beijing.volces.com/api/v3' # e.g., "http://localhost:8000/v1" for a local model
-  model_name: "doubao-seed-1-6-250615'
+  model_name: "doubao-seed-1-6-250615"
 
 # 向量模型 API 配置
 embedding_model:
@@ -28,7 +28,8 @@ embedding_model:
 
 # 数据库配置
 database:
-  path: "./data/important.db"
+  db_path: "./data/important.db"
+  dedup_path: "./data/dedup.db"
 
 # LanceDB 向量数据库配置
 lancedb:

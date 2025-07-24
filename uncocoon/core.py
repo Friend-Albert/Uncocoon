@@ -1,30 +1,23 @@
-# /Users/carpediem/project/Uncocoon/smartbrief/agent.py
-
+# smartbrief/core.py
 from datetime import datetime
 
-from apscheduler.schedulers.blocking import BlockingScheduler
-from apscheduler.triggers.cron import CronTrigger
-
-from smartbrief.config import config_manager
-
-# Import all the modules we've created
-from smartbrief.data_fetcher import DataFetcher
-from smartbrief.database import Database
-from smartbrief.deduplication_db import DeduplicationDB
-from smartbrief.llm_processor import LLMConnectionError, LLMProcessor
-
-# Import the shared logger
-from smartbrief.logger_config import logger
-from smartbrief.notifier import Notifier
-from smartbrief.vector_store import VectorStore
+from uncocoon.config import get_config_manager
+from uncocoon.data_fetcher import DataFetcher
+from uncocoon.database import Database
+from uncocoon.deduplication_db import DeduplicationDB
+from uncocoon.llm_processor import LLMConnectionError, LLMProcessor
+from uncocoon.logger_config import logger
+from uncocoon.notifier import Notifier
+from uncocoon.vector_store import VectorStore
 
 
 class CostEstimator:
     """计算LLM操作的成本。"""
 
     def calculate_cost(self, prompt_tokens: int, completion_tokens: int) -> float:
-        costs = config_manager.get("costs", {})
-        llm_config = config_manager.get("text_model", {})
+        config_manager_instance = get_config_manager()
+        costs = config_manager_instance.get("costs", {})
+        llm_config = config_manager_instance.get("text_model", {})
         model = llm_config.get("model_name")
 
         if not model or model not in costs:
@@ -38,13 +31,13 @@ class CostEstimator:
         return prompt_cost + completion_cost
 
 
-class SmartBriefAgent:
+class SmartBriefCore:
     """
-    SmartBrief的核心代理，处理从抓取到通知的所有任务。
+    SmartBrief的核心业务逻辑处理类，不包含调度器。
     """
 
     def __init__(self):
-        logger.info("正在初始化 SmartBrief 代理...")
+        logger.info("正在初始化 SmartBrief 核心业务逻辑...")
         self.db = Database()
         self.dedup_db = DeduplicationDB()
         self.fetcher = DataFetcher(self.dedup_db)
@@ -52,8 +45,8 @@ class SmartBriefAgent:
         self.vector_store = VectorStore()
         self.notifier = Notifier()
         self.cost_estimator = CostEstimator()
-        self.scheduler = BlockingScheduler(timezone="Asia/Shanghai")
-        logger.info("所有模块已初始化。")
+        self.config_manager = get_config_manager()
+        logger.info("所有核心业务模块已初始化。")
 
     def process_new_articles_task(self):
         """
@@ -93,17 +86,16 @@ class SmartBriefAgent:
 
                     if article_id:
                         processed_in_this_run += 1
-                        logger.info(
-                            f"已处理文章: {article['title']}-"
-                            f"{llm_result.get('importance')}-"
-                            f"{total_tokens} tokens-LanceDB_ID{article_id}"
-                        )
-
                         summary_for_embedding = llm_result.get("summary")
                         if summary_for_embedding:
                             self.vector_store.add_article(
                                 article_id, summary_for_embedding
                             )
+                        logger.info(
+                            f"已处理文章: {article['title']}-"
+                            f"{llm_result.get('importance')}-"
+                            f"{total_tokens} tokens-LanceDB_ID{article_id}"
+                        )
                     else:
                         logger.warning(
                             f"文章保存失败: {article['title']}-"
@@ -203,107 +195,52 @@ class SmartBriefAgent:
 
     def delete_old_articles_task(self):
         """删除超过配置天数的旧文章。"""
-        retention_days = config_manager.get("database", {}).get("retention_days", 90)
+        retention_days = self.config_manager.get("database", {}).get(
+            "retention_days", 90
+        )
         logger.info(f"--- [任务开始] 删除 {retention_days} 天前的旧文章 ---")
         self.db.delete_old_articles(retention_days)
         logger.info("--- [任务结束] ---")
 
     def delete_old_dedup_links_task(self):
         """从去重数据库中删除旧链接。"""
-        retention_days = config_manager.get("deduplication_db", {}).get(
+        retention_days = self.config_manager.get("deduplication_db", {}).get(
             "retention_days", 7
         )
         logger.info(f"--- [任务开始] 删除 {retention_days} 天前的旧去重链接 ---")
         self.dedup_db.delete_old_links(retention_days)
         logger.info("--- [任务结束] ---")
 
-    def _schedule_jobs(self):
+    def generate_report_for_topic(self, topic: str):
         """
-        根据当前配置清除并重新向调度程序添加所有作业。
+        根据给定主题生成报告。
+        这是一个新的方法，用于API按需触发报告生成。
         """
-        fetch_interval = config_manager.get("scheduler", {}).get(
-            "fetch_interval_minutes", 60
-        )
-        self.scheduler.add_job(
-            self.process_new_articles_task,
-            "interval",
-            minutes=fetch_interval,
-            id="process_new_articles",
-        )
-
-        briefing_times = config_manager.get("scheduler", {}).get(
-            "briefing_times", ["08:00", "18:00"]
-        )
-        for i, b_time in enumerate(briefing_times):
-            hour, minute = b_time.split(":")
-            self.scheduler.add_job(
-                self.generate_and_send_briefing_task,
-                CronTrigger(hour=int(hour), minute=int(minute)),
-                id=f"generate_briefing_{i}",
-            )
-
-        log_interval = config_manager.get("scheduler", {}).get(
-            "log_interval_minutes", 10
-        )
-        self.scheduler.add_job(
-            self.log_db_stats_task,
-            "interval",
-            minutes=log_interval,
-            id="log_db_stats",
-        )
-        self.scheduler.add_job(
-            self.delete_old_articles_task,
-            CronTrigger(hour=7, minute=0),
-            id="delete_old_articles",
-        )
-        self.scheduler.add_job(
-            self.delete_old_dedup_links_task,
-            CronTrigger(hour=7, minute=5),
-            id="delete_old_dedup_links",
-        )
-
-        logger.info("所有作业已根据当前配置重新加载。")
-
-    def _reload_config_and_reschedule_task(self):
-        """
-        定期重新加载配置，并在文件更改时重新安排作业。
-        """
-        if config_manager.reload_if_changed():
-            logger.info("检测到配置更改，正在重新加载所有计划作业...")
-            for job in self.scheduler.get_jobs():
-                if job.id != "reload_config":
-                    job.remove()
-            self._schedule_jobs()
-
-    def run(self):
-        """
-        启动代理、安排作业并运行主循环。
-        """
-        logger.info("SmartBrief 代理正在启动。")
-
-        # Schedule the core tasks
-        self._schedule_jobs()
-
-        # Schedule the config reloader
-        self.scheduler.add_job(
-            self._reload_config_and_reschedule_task,
-            "interval",
-            minutes=1,
-            id="reload_config",
-        )
-
-        logger.info("调度器已配置。")
-
+        logger.info(f"--- [任务开始] 为主题 '{topic}' 生成报告 ---")
+        # 这里将集成RAG管道，目前先用一个简单的模拟
+        # 实际实现中，这里会调用向量检索、BM25、重排等逻辑
+        # 然后将相关文章传递给LLMProcessor生成报告
         try:
-            # Run the main task once immediately on startup
-            self.process_new_articles_task()
-            self.log_db_stats_task()
+            # 模拟从向量库或数据库获取相关文章
+            # 实际这里会是复杂的RAG逻辑
+            relevant_articles = self.vector_store.search_articles(topic, top_k=5)
+            if not relevant_articles:
+                logger.warning(f"未找到与主题 '{topic}' 相关的文章。")
+                return {"status": "failed", "message": "未找到相关文章"}
 
-            logger.info("SmartBrief 代理已启动。等待计划作业...")
-            self.scheduler.start()
-        except (KeyboardInterrupt, SystemExit):
-            logger.info("SmartBrief 代理正在关闭。")
+            # 假设LLMProcessor有一个方法可以根据文章列表生成报告
+            # 这里的 generate_report_from_articles 是一个占位符，需要LLMProcessor实现
+            report_content = self.processor.generate_report_from_articles(
+                relevant_articles, topic
+            )
+            if report_content:
+                logger.info(f"成功为主题 '{topic}' 生成报告。")
+                return {"status": "success", "report": report_content}
+            else:
+                logger.error(f"为主题 '{topic}' 生成报告失败。")
+                return {"status": "failed", "message": "报告生成失败"}
+        except Exception as e:
+            logger.error(f"生成报告时发生错误: {e}", exc_info=True)
+            return {"status": "error", "message": str(e)}
         finally:
-            if self.scheduler.running:
-                logger.info("正在关闭调度器...")
-                self.scheduler.shutdown()
+            logger.info(f"--- [任务结束] 为主题 '{topic}' 生成报告 ---")

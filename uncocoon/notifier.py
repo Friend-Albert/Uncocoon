@@ -9,10 +9,10 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from typing import Any, Dict, List
 
-from smartbrief.config import config_manager
+from uncocoon.config import get_config_manager
 
 # Import the shared logger
-from smartbrief.logger_config import logger
+from uncocoon.logger_config import logger
 
 
 class Notifier:
@@ -36,6 +36,7 @@ class Notifier:
         Returns:
             bool: 如果邮件发送成功，返回 True，否则返回 False。
         """
+        config_manager = get_config_manager()
         smtp_config = config_manager.get("smtp", {})
         server_addr = smtp_config.get("server")
         use_ssl = smtp_config.get("ssl", True)

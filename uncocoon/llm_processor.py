@@ -7,10 +7,10 @@ from typing import Any, Dict, List, Optional, Tuple
 import openai
 from newspaper import Article, Config
 
-from smartbrief.config import config_manager
+from uncocoon.config import get_config_manager
 
 # 导入共享的 logger
-from smartbrief.logger_config import logger
+from uncocoon.logger_config import logger
 
 
 # LLM 相关错误的自定义异常
@@ -50,6 +50,7 @@ class LLMProcessor:
         self.system_prompt_briefing = self._load_prompt("system_prompt_briefing.txt")
 
         # 设置文本模型客户端
+        config_manager = get_config_manager()
         text_model_config = config_manager.get("text_model", {})
         self.api_key = text_model_config.get("api_key")
         self.model_name = text_model_config.get("model_name")
@@ -129,7 +130,6 @@ class LLMProcessor:
                 return None, usage, None
 
             if importance == "低":
-                logger.info(f"{article['title']}-低-{usage1.total_tokens} tokens")
                 self.article_stats["low"] += 1
                 full_content = self._fetch_article_content(article["link"])
                 return result_stage1, usage, full_content  # 直接返回，不进入第二阶段
@@ -188,7 +188,7 @@ class LLMProcessor:
         为给定文本生成 embedding 向量。
         """
         try:
-            embedding_config = config_manager.get("embedding_model", {})
+            embedding_config = get_config_manager().get("embedding_model", {})
             model_name = embedding_config.get("model_name")
             if not model_name:
                 raise LLMConnectionError("Embedding 模型名称未在配置中找到。")

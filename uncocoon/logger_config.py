@@ -17,7 +17,7 @@ def setup_logger():
     # 定义日志目录和文件
     log_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "logs")
     os.makedirs(log_dir, exist_ok=True)  # 如果日志目录不存在，则创建它
-    log_file = os.path.join(log_dir, "smartbrief.log")
+    log_file = os.path.join(log_dir, "uncocoon.log")
 
     # 创建一个格式化程序
     formatter = logging.Formatter(

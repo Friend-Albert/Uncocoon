@@ -1,8 +1,10 @@
 import sqlite3
 from datetime import datetime, timedelta
 
-from smartbrief.config import config_manager
-from smartbrief.logger_config import logger
+from pytz import timezone
+
+from uncocoon.config import get_config_manager
+from uncocoon.logger_config import logger
 
 
 class DeduplicationDB:
@@ -15,6 +17,7 @@ class DeduplicationDB:
         """
         初始化 DeduplicationDB 实例。
         """
+        config_manager = get_config_manager()
         dedup_config = config_manager.get("deduplication_db", {})
         self.db_path = dedup_config.get("path", "dedup.db")
         self._create_connection()
@@ -42,7 +45,7 @@ class DeduplicationDB:
                     CREATE TABLE IF NOT EXISTS processed_links (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         link TEXT NOT NULL UNIQUE,
-                        processed_at DATETIME DEFAULT CURRENT_TIMESTAMP
+                        processed_at DATETIME
                     )
                 """
                 )
@@ -58,10 +61,14 @@ class DeduplicationDB:
         Returns:
             bool: 如果成功添加，返回 True，如果链接已存在，返回 False。
         """
-        sql = "INSERT INTO processed_links(link) VALUES(?)"
+        sql = "INSERT INTO processed_links(link, processed_at) VALUES(?,?)"
         try:
             with self.conn:
-                self.conn.execute(sql, (link,))
+                beijing_tz = timezone("Asia/Shanghai")
+                now_beijing = datetime.now(beijing_tz)
+                self.conn.execute(
+                    sql, (link, now_beijing.strftime("%Y-%m-%d %H:%M:%S"))
+                )
             return True
         except sqlite3.IntegrityError:
             # 链接已存在
@@ -94,7 +101,8 @@ class DeduplicationDB:
             days (int): 要删除的天数阈值。例如，如果为 30，则删除 30 天前的链接。
         """
         try:
-            cutoff_date = datetime.now() - timedelta(days=days)
+            beijing_tz = timezone("Asia/Shanghai")
+            cutoff_date = datetime.now(beijing_tz) - timedelta(days=days)
             cutoff_date_str = cutoff_date.strftime("%Y-%m-%d %H:%M:%S")
 
             with self.conn:

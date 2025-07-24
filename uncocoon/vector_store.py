@@ -6,8 +6,8 @@ import pandas as pd
 import pyarrow as pa
 from openai import OpenAI
 
-from smartbrief.config import config_manager
-from smartbrief.logger_config import logger
+from uncocoon.config import get_config_manager
+from uncocoon.logger_config import logger
 
 
 class VectorStore:
@@ -22,6 +22,7 @@ class VectorStore:
         初始化 VectorStore 实例，并从配置文件正确加载所有API参数。
         """
         # --- LanceDB 配置 ---
+        config_manager = get_config_manager()
         db_config = config_manager.get("lancedb", {})
         self.db_path = db_config.get("path", "./lancedb_db")
         self.collection_name = db_config.get("collection_name", "articles")
@@ -106,7 +107,7 @@ class VectorStore:
                 self.table.search(query_vector)
                 .metric("cosine")
                 .limit(n_results)
-                .to_df()
+                .to_pandas()
             )
 
             if not results.empty:
