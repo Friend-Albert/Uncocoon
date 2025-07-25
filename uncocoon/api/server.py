@@ -1,5 +1,9 @@
 # smartbrief/api/server.py
-from fastapi import BackgroundTasks, FastAPI
+import os
+
+from fastapi import BackgroundTasks, FastAPI, Query
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 # 修正：导入正确的 Agent 类
@@ -30,6 +34,9 @@ class ReportRequest(BaseModel):
     )
 
 
+# --- API Endpoints ---
+
+
 @app.get("/health", tags=["General"])
 async def health_check():
     """
@@ -38,21 +45,56 @@ async def health_check():
     return {"status": "ok"}
 
 
-@app.post("/api/v1/report", tags=["Report Generation"])
+@app.post("/api/v1/reports", tags=["Report Generation"])
 async def generate_report(request: ReportRequest, background_tasks: BackgroundTasks):
     """
-    接收报告生成请求，并将其放入后台任务处理。
+    接收【按需专题报告】生成请求，并将其放入后台任务处理。
 
     - **请求体**: 需要提供一个 `topic` 字段。
     - **响应**: 立即返回一个确认信息，表明任务已开始。
     - **后台处理**: 真正的报告生成将在后台异步执行，不会阻塞 API。
     """
-    # 设计意图：调用一个专门用于按需生成报告的 Agent 方法。
-    # 这个方法 `generate_report_for_topic` 现在已经存在。
     background_tasks.add_task(core_agent.generate_report_for_topic, request.topic)
-
     return {"message": "报告生成任务已在后台启动", "topic": request.topic}
 
 
-# 在这里，我们将逐步添加更多的 API 端点
-# 例如: /api/v1/status 等
+@app.get("/api/v1/briefings", tags=["Briefing Retrieval"])
+async def get_all_briefings(
+    sort_by: str = Query(
+        "generation_date",
+        description="排序字段",
+        enum=["generation_date", "importance_score"],
+    ),
+    order: str = Query("desc", description="排序顺序", enum=["asc", "desc"]),
+):
+    """
+    获取所有已存储的【定时宏观简报】。
+
+    该端点主要为前端服务，用于展示历史简报列表。
+    数据从 LanceDB 的 `briefings` 表中获取。
+    """
+    ascending = order == "asc"
+    briefings = core_agent.vector_store.list_all_briefings(
+        sort_by=sort_by, ascending=ascending
+    )
+    return briefings
+
+
+# --- Frontend Serving ---
+
+# 动态计算 static 目录的绝对路径，确保无论从哪里启动服务器都能找到它
+static_dir = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "..", "static")
+)
+
+# 使用绝对路径挂载
+app.mount("/static", StaticFiles(directory=static_dir), name="static")
+
+
+@app.get("/", include_in_schema=False)
+async def read_index():
+    """
+    提供前端主页。
+    """
+    # 使用绝对路径返回 index.html
+    return FileResponse(os.path.join(static_dir, "index.html"))

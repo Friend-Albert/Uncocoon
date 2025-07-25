@@ -362,7 +362,12 @@ class Database:
         """
         获取所有文章的核心信息，用于构建检索索引。
         """
-        sql = "SELECT id, summary, content FROM articles WHERE summary IS NOT NULL"
+        sql = """
+            SELECT a.id, a.summary, ac.full_content AS content
+            FROM articles a
+            JOIN article_contents ac ON a.id = ac.article_id
+            WHERE a.summary IS NOT NULL AND ac.full_content IS NOT NULL
+        """
         try:
             cursor = self.conn.execute(sql)
             articles = [dict(row) for row in cursor.fetchall()]

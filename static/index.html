@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Uncocoon - 智能简报系统</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <h1>Uncocoon</h1>
+            <p class="subtitle">AI驱动的宏观分析与洞察</p>
+        </header>
+
+        <main>
+            <section class="query-section">
+                <h2>探索新主题</h2>
+                <form id="query-form">
+                    <input type="text" id="topic-input" placeholder="例如：量子计算的最新突破" required>
+                    <button type="submit" id="submit-button">生成分析报告</button>
+                </form>
+                <div id="query-status" class="status-message" aria-live="polite"></div>
+            </section>
+
+            <section class="briefings-section">
+                <div class="briefings-header">
+                    <h2>历史简报</h2>
+                    <div class="sort-controls">
+                        <label for="sort-select">排序:</label>
+                        <select id="sort-select">
+                            <option value="generation_date" selected>最新发布</option>
+                            <option value="importance_score">重要性</option>
+                        </select>
+                    </div>
+                </div>
+                <div id="briefings-list" class="briefings-list">
+                    <!-- 简报将由JavaScript动态加载 -->
+                    <div class="skeleton-loader"></div>
+                    <div class="skeleton-loader"></div>
+                    <div class="skeleton-loader"></div>
+                </div>
+                <div id="load-status" class="status-message" aria-live="polite"></div>
+            </section>
+        </main>
+
+        <footer class="footer">
+            <p>&copy; 2024 Uncocoon Project. All Rights Reserved.</p>
+        </footer>
+    </div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>

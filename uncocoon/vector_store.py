@@ -177,3 +177,57 @@ class VectorStore:
 
         except Exception as e:
             logger.error(f"向LanceDB添加简报时出错: {e}", exc_info=True)
+
+    def list_all_briefings(
+        self, sort_by: str = "generation_date", ascending: bool = False
+    ) -> List[Any]:
+        """
+        从LanceDB中查询所有已存储的简报，并支持排序。
+
+        Args:
+            sort_by (str): 用于排序的字段名 ('generation_date' 或 'importance_score')。
+            ascending (bool): 是否按升序排序。
+
+        Returns:
+            List[Dict[str, Any]]: 简报数据列表。
+        """
+        briefing_table_name = "briefings"
+        try:
+            briefing_table = self.db.open_table(briefing_table_name)
+        except ValueError:
+            logger.warning(f"简报表 '{briefing_table_name}' 不存在，返回空列表。")
+            return []
+
+        try:
+            # 获取所有数据
+            df = briefing_table.to_pandas()
+
+            if df.empty:
+                return []
+
+            # 验证排序字段
+            valid_sort_keys = ["generation_date", "importance_score"]
+            if sort_by not in valid_sort_keys:
+                logger.warning(
+                    f"排序字段 '{sort_by}' 无效，将使用默认排序 'generation_date'。"
+                )
+                sort_by = "generation_date"
+
+            # 排序
+            df_sorted = df.sort_values(by=sort_by, ascending=ascending)
+
+            # 移除向量列，因为它对前端无用且数据量大
+            df_sorted = df_sorted.drop(columns=["vector"])
+
+            # 将 'generation_date' 转换为 ISO 格式的字符串以便JSON序列化
+            if "generation_date" in df_sorted.columns:
+                # 确保它是datetime类型，然后再转换
+                df_sorted["generation_date"] = pd.to_datetime(
+                    df_sorted["generation_date"]
+                ).dt.strftime("%Y-%m-%d %H:%M:%S")
+
+            return df_sorted.to_dict("records")
+
+        except Exception as e:
+            logger.error(f"查询或处理简报数据时出错: {e}", exc_info=True)
+            return []

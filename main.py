@@ -17,6 +17,7 @@ def run_agent():
 
 
 if __name__ == "__main__":
+    multiprocessing.set_start_method("spawn", force=True)
     # 1. 创建并启动 Agent 子进程
     logger.info("主进程：准备启动 Agent 子进程...")
     agent_process = multiprocessing.Process(target=run_agent)

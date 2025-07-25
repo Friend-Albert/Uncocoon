@@ -40,7 +40,6 @@ class SmartBriefCore:
     """
 
     def __init__(self):
-        logger.info("正在初始化 SmartBrief 核心业务逻辑...")
         self.config_manager = get_config_manager()
         self.db = Database()
         self.dedup_db = DeduplicationDB()
@@ -58,13 +57,12 @@ class SmartBriefCore:
 
         self.notifier = Notifier()
         self.cost_estimator = CostEstimator()
-        logger.info("所有核心业务模块已初始化。")
+        logger.info("SmartBriefCore 初始化完成。")
 
     def process_new_articles_task(self):
         """
         获取、处理、存储和向量化新文章的主要任务。
         """
-        logger.info("--- [任务开始] 获取、处理和向量化新文章 ---")
         new_articles = self.fetcher.get_new_articles()
         if not new_articles:
             logger.info("未发现新文章。")
@@ -133,17 +131,16 @@ class SmartBriefCore:
         logger.info(f"本周期总共分析文章数: {processed_article}")
         logger.info("--- [任务结束] ---")
 
-    def generate_and_send_briefing_task(self):
+    def _generate_and_send_briefing_from_db(self):
         """
-        生成并发送预定简报的任务。
+        仅从数据库中获取未发送的文章，生成并发送简报。
+        这是一个核心的、可独立调用的业务逻辑单元。
         """
-        logger.info("--- [任务开始] 检查 RSS 更新并生成定时简报 ---")
-        self.process_new_articles_task()
-
+        logger.info("--- [子任务开始] 从数据库生成并发送简报 ---")
         articles_for_briefing = self.db.get_unsent_articles_for_briefing()
         if not articles_for_briefing:
-            logger.info("没有新文章可发送，跳过简报。")
-            logger.info("--- [任务结束] ---")
+            logger.info("数据库中没有新文章可供生成简报。")
+            logger.info("--- [子任务结束] ---")
             return
 
         logger.info(f"正在为 {len(articles_for_briefing)} 篇文章生成宏观分析...")
@@ -193,7 +190,16 @@ class SmartBriefCore:
                 logger.error("发送简报失败，将在下次重试。")
         else:
             logger.error("生成简报分析失败。")
-        logger.info("--- [任务结束] ---")
+        logger.info("--- [子任务结束] ---")
+
+    def run_scheduled_briefing_cycle(self):
+        """
+        执行完整的定时简报任务周期，这是一个高级的编排函数。
+        """
+        logger.info("--- [定时周期任务开始] ---")
+        self.process_new_articles_task()  # 1. 获取新文章
+        self._generate_and_send_briefing_from_db()  # 2. 从数据库生成简报
+        logger.info("--- [定时周期任务结束] ---")
 
     def log_db_stats_task(self):
         """记录当前数据库统计信息。"""

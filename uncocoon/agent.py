@@ -25,11 +25,11 @@ class SmartBriefScheduler:
         """
         self.core.process_new_articles_task()
 
-    def generate_and_send_briefing_task(self):
+    def run_scheduled_briefing_cycle(self):
         """
-        生成并发送预定简报的任务。
+        执行完整的定时简报任务周期。
         """
-        self.core.generate_and_send_briefing_task()
+        self.core.run_scheduled_briefing_cycle()
 
     def log_db_stats_task(self):
         """记录当前数据库统计信息。"""
@@ -64,7 +64,7 @@ class SmartBriefScheduler:
         for i, b_time in enumerate(briefing_times):
             hour, minute = b_time.split(":")
             self.scheduler.add_job(
-                self.generate_and_send_briefing_task,
+                self.run_scheduled_briefing_cycle,
                 CronTrigger(hour=int(hour), minute=int(minute)),
                 id=f"generate_briefing_{i}",
             )
