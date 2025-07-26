@@ -26,5 +26,8 @@ __pycache__/
 # Environment variables
 .env
 
+# Evaluation artifacts
+evaluation/
+
 # Config files
 config/config.yaml
