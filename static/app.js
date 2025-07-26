@@ -7,6 +7,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const sortSelect = document.getElementById('sort-select');
     const briefingsList = document.getElementById('briefings-list');
     const loadStatus = document.getElementById('load-status');
+    const latestBriefingSection = document.getElementById('latest-briefing-section');
 
     const API_BASE_URL = '/api/v1';
 
@@ -26,6 +27,7 @@ document.addEventListener('DOMContentLoaded', () => {
      */
     const fetchBriefings = async () => {
         briefingsList.innerHTML = '<div class="skeleton-loader"></div><div class="skeleton-loader"></div>'; // Show skeleton loaders
+        latestBriefingSection.innerHTML = '<div class="skeleton-loader"></div>';
         loadStatus.textContent = '';
         loadStatus.className = 'status-message';
 
@@ -39,13 +41,49 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             const briefings = await response.json();
 
+            renderLatestBriefing(briefings);
             renderBriefings(briefings);
 
         } catch (error) {
             console.error('获取简报失败:', error);
             showStatusMessage(loadStatus, '无法加载历史简报，请稍后重试。', 'error');
             briefingsList.innerHTML = '';
+            latestBriefingSection.innerHTML = '';
         }
+    };
+
+    /**
+     * 渲染最新简报
+     * @param {Array} briefings - Array of briefing objects
+     */
+    const renderLatestBriefing = (briefings) => {
+        latestBriefingSection.innerHTML = ''; // Clear existing content
+        if (briefings.length === 0) {
+            return; // No briefings to render
+        }
+
+        // 确保总是拿到按日期最新的那一份
+        const latestBriefing = [...briefings].sort((a, b) => new Date(b.generation_date) - new Date(a.generation_date))[0];
+
+        const card = document.createElement('article');
+        card.className = 'briefing-card latest'; // Add 'latest' class for special styling
+
+        const formattedDate = new Date(latestBriefing.generation_date).toLocaleString('zh-CN');
+
+        card.innerHTML = `
+            <div class="card-header">
+                <h2>最新洞察</h2>
+                <span class="importance-badge">重要性: ${latestBriefing.importance_score}</span>
+            </div>
+            <p class="card-meta">发布于：${formattedDate}</p>
+            <div class="card-content">
+                <h4>时事简评</h4>
+                <p>${latestBriefing.briefing_summary.replace(/\n/g, '<br>')}</p>
+                <h4>未来关注点</h4>
+                <p>${latestBriefing.briefing_focus.replace(/\n/g, '<br>')}</p>
+            </div>
+        `;
+        latestBriefingSection.appendChild(card);
     };
 
     /**

@@ -57,7 +57,23 @@ main > section {
     border: 1px solid var(--border-color);
 }
 
-.query-section h2, .briefings-header h2 {
+.latest-briefing-section {
+    background-color: #eaf5ff; /* A light blue to stand out */
+    border: 1px solid var(--primary-color);
+}
+
+.latest-briefing-section .briefing-card {
+    border: none;
+    background-color: transparent;
+    box-shadow: none;
+}
+
+.latest-briefing-section .briefing-card:hover {
+    transform: none;
+    box-shadow: none;
+}
+
+.query-section h2, .briefings-header h2, .latest-briefing-section h2 {
     font-size: 1.5rem;
     margin-bottom: 1.5rem;
     border-bottom: 2px solid var(--primary-color);
