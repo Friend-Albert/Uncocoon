@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 # 修正：导入正确的 Agent 类
 from uncocoon.core import SmartBriefCore
+from uncocoon.logger_config import logger
 
 # 创建 FastAPI 应用实例
 app = FastAPI(
@@ -54,6 +55,11 @@ async def generate_report(request: ReportRequest, background_tasks: BackgroundTa
     - **响应**: 立即返回一个确认信息，表明任务已开始。
     - **后台处理**: 真正的报告生成将在后台异步执行，不会阻塞 API。
     """
+    # 结构化日志：记录关键业务事件的启动。
+    # 我们将 topic 作为独立的字段记录，便于后续的查询和分析。
+    # 例如，我们可以轻松统计出哪些主题被查询得最多。
+    logger.info("专题报告生成任务已启动", topic=request.topic)
+
     background_tasks.add_task(core_agent.generate_report_for_topic, request.topic)
     return {"message": "报告生成任务已在后台启动", "topic": request.topic}
 
