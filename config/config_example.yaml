@@ -1,0 +1,68 @@
+# ---------------- SmartBrief Config ----------------
+
+# RSS 订阅源列表
+rss_feeds:
+  - "YOUR_RSS_FEED_URL_1"
+  - "YOUR_RSS_FEED_URL_2"
+  # ... 添加更多 RSS 订阅源
+
+# (可选) 初步筛选的关键词，如果为空则不进行此步骤
+filter_keywords:
+  # - "关键词1"
+  # - "关键词2"
+
+# 大语言模型 API 配置
+text_model:
+  api_key: YOUR_TEXT_MODEL_API_KEY  # !!! IMPORTANT: Replace with your actual key
+  base_url: YOUR_TEXT_MODEL_BASE_URL # e.g., "https://ark.cn-beijing.volces.com/api/v3" or "http://localhost:8000/v1"
+  model_name: YOUR_TEXT_MODEL_NAME
+
+# 向量模型 API 配置
+embedding_model:
+  api_key: YOUR_EMBEDDING_MODEL_API_KEY  # Can be the same or different from the text model
+  base_url: YOUR_EMBEDDING_MODEL_BASE_URL # Can be the same or different
+  model_name: YOUR_EMBEDDING_MODEL_NAME # !!! IMPORTANT: Replace with your actual embedding model name
+  embedding_dim: YOUR_EMBEDDING_DIMENSION # 嵌入向量的维度 (例如: 2048)
+
+# 数据库配置
+database:
+  db_path: "./data/important.db" # 默认路径，可根据需要修改
+  dedup_path: "./data/dedup.db"   # 默认路径，可根据需要修改
+
+# LanceDB 向量数据库配置
+lancedb:
+  path: "./lancedb_db" # 默认路径，可根据需要修改
+  collection_name: "articles" # 默认集合名称，可根据需要修改
+
+# 去重数据库配置
+deduplication_db:
+  path: "./data/dedup.db" # 默认路径，可根据需要修改
+  retention_days: 7 # 去重链接保留天数，超过此天数的链接将被清理 (例如: 7)
+
+# 定时任务配置
+scheduler:
+  fetch_interval_minutes: 45 # RSS 抓取间隔 (分钟)
+  log_interval_minutes: 90 # 数据库统计日志间隔 (分钟)
+  briefing_times: # 每日简报推送时间 (24小时制)
+    - "07:30"
+    - "12:30"
+    - "21:00"
+
+# 邮件推送配置 (SMTP)
+smtp:
+  server: YOUR_SMTP_SERVER       # e.g., smtp.163.com, smtp.gmail.com
+  port: YOUR_SMTP_PORT           # e.g., 465 (SSL) or 587 (TLS)
+  ssl: true/false                # 是否使用 SSL/TLS
+  username: YOUR_SMTP_USERNAME   # 你的邮箱用户名
+  password: YOUR_SMTP_PASSWORD   # 你的邮箱授权码或密码 (对于 Gmail, 使用 "App Password")
+  sender_email: YOUR_SENDER_EMAIL # 发件人邮箱
+  receiver_email:
+   - "YOUR_RECEIVER_EMAIL_1"
+   - "YOUR_RECEIVER_EMAIL_2"
+   # ... 添加更多收件人邮箱
+
+# (可选) 成本估算配置 (美元/每百万token)
+costs:
+  YOUR_MODEL_NAME: # 替换为你的模型名称
+    prompt_cost: YOUR_PROMPT_COST # 每百万输入token的价格 (例如: 0.4)
+    completion_cost: YOUR_COMPLETION_COST # 每百万输出token的价格 (例如: 3.0)

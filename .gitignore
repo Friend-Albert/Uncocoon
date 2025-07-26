@@ -25,3 +25,6 @@ __pycache__/
 
 # Environment variables
 .env
+
+# Config files
+config/config.yaml
