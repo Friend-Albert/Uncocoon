@@ -52,16 +52,12 @@ class VectorStore:
 
         try:
             self.table = self.db.open_table(self.collection_name)
-            logger.info(
-                "向量数据库表已连接", table_name=self.collection_name, action="opened"
-            )
+            logger.info(f"向量数据库表已连接: {self.collection_name}")
         except ValueError:
             self.table = self.db.create_table(
                 self.collection_name, schema=self.schema, mode="overwrite"
             )
-            logger.info(
-                "向量数据库表已创建", table_name=self.collection_name, action="created"
-            )
+            logger.info(f"向量数据库表已创建: {self.collection_name}")
 
     def get_embedding(self, text: str) -> List[float]:
         """
@@ -73,12 +69,11 @@ class VectorStore:
             )
             return response.data[0].embedding[: self.embedding_dim]
         except Exception:
-            logger.error(
-                "生成文本嵌入时出错",
-                model_name=self.model_name,
-                text_length=len(text),
-                exc_info=True,
+            log_message = (
+                f"生成文本嵌入时出错: model_name={self.model_name}, "
+                f"text_length={len(text)}"
             )
+            logger.error(log_message, exc_info=True)
             raise
 
     def add_article(self, article_id: int, summary: str):
@@ -92,7 +87,7 @@ class VectorStore:
             )
         except Exception:
             logger.error(
-                "向LanceDB添加文章向量时出错", article_id=article_id, exc_info=True
+                f"向LanceDB添加文章向量时出错: article_id={article_id}", exc_info=True
             )
 
     def query_similar_articles(self, query_text: str, n_results: int = 5) -> List[int]:
@@ -109,12 +104,11 @@ class VectorStore:
             )
             return results["id"].astype(int).tolist() if not results.empty else []
         except Exception:
-            logger.error(
-                "在LanceDB中查询相似文章时出错",
-                query_length=len(query_text),
-                n_results=n_results,
-                exc_info=True,
+            log_message = (
+                f"在LanceDB中查询相似文章时出错: "
+                f"query_length={len(query_text)}, n_results={n_results}"
             )
+            logger.error(log_message, exc_info=True)
             return []
 
     def add_briefing(self, briefing_data: dict):
@@ -148,23 +142,16 @@ class VectorStore:
             try:
                 briefing_table = self.db.open_table(briefing_table_name)
                 briefing_table.add([data_to_add])
-                logger.info(
-                    "简报已存入LanceDB", table_name=briefing_table_name, action="added"
-                )
+                logger.info(f"简报已存入LanceDB: {briefing_table_name}")
             except ValueError:
                 self.db.create_table(
                     briefing_table_name, [data_to_add], mode="overwrite"
                 )
-                logger.info(
-                    "简报表已创建并写入数据",
-                    table_name=briefing_table_name,
-                    action="created",
-                )
+                logger.info(f"简报表已创建并写入数据: {briefing_table_name}")
 
         except Exception:
-            logger.error(
-                "向LanceDB添加简报时出错", table_name=briefing_table_name, exc_info=True
-            )
+            log_message = f"向LanceDB添加简报时出错: {briefing_table_name}"
+            logger.error(log_message, exc_info=True)
 
     def list_all_briefings(
         self, sort_by: str = "generation_date", ascending: bool = False
@@ -176,7 +163,7 @@ class VectorStore:
         try:
             briefing_table = self.db.open_table(briefing_table_name)
         except ValueError:
-            logger.warning("简报表不存在，返回空列表", table_name=briefing_table_name)
+            logger.warning(f"简报表不存在，返回空列表: {briefing_table_name}")
             return []
 
         try:
@@ -186,11 +173,11 @@ class VectorStore:
 
             valid_sort_keys = ["generation_date", "importance_score"]
             if sort_by not in valid_sort_keys:
-                logger.warning(
-                    "无效的排序字段，使用默认值",
-                    requested_sort_by=sort_by,
-                    default_sort_by="generation_date",
+                log_message = (
+                    f"无效的排序字段，使用默认值: "
+                    f"requested_sort_by={sort_by}, default_sort_by=generation_date"
                 )
+                logger.warning(log_message)
                 sort_by = "generation_date"
 
             df_sorted = df.sort_values(by=sort_by, ascending=ascending).drop(
@@ -204,9 +191,6 @@ class VectorStore:
 
             return df_sorted.to_dict("records")
         except Exception:
-            logger.error(
-                "查询或处理简报数据时出错",
-                table_name=briefing_table_name,
-                exc_info=True,
-            )
+            log_message = f"查询或处理简报数据时出错: {briefing_table_name}"
+            logger.error(log_message, exc_info=True)
             return []

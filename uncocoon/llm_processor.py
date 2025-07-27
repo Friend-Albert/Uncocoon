@@ -44,13 +44,18 @@ class LLMProcessor:
         self.total_usage = {"prompt_tokens": 0, "completion_tokens": 0}
         self.article_stats = {"ignore": 0, "low": 0, "medium": 0, "high": 0}
 
-        # 加载提示
+        # 加载文章处理提示
         self.system_prompt_stage1 = self._load_prompt("system_prompt_stage1.txt")
         self.system_prompt_stage2 = self._load_prompt("system_prompt_stage2.txt")
-        self.system_prompt_briefing = self._load_prompt("system_prompt_briefing.txt")
-        # 新增：加载批判和改进提示词
-        self.prompt_critic = self._load_prompt("critic.txt")
-        self.prompt_refine = self._load_prompt("refine.txt")
+
+        # 加载简报生成三阶段提示
+        self.prompt_clustering_stage1 = self._load_prompt(
+            "stage1_clustering_prompt.txt"
+        )
+        self.prompt_briefing_stage2 = self._load_prompt("stage2_briefing_prompt.txt")
+        self.prompt_refinement_stage3 = self._load_prompt(
+            "stage3_refinement_prompt.txt"
+        )
 
         # 设置文本模型客户端
         config_manager = get_config_manager()
@@ -205,19 +210,20 @@ class LLMProcessor:
     def generate_briefing_analysis(
         self,
         articles: List[Dict[str, Any]],
-        override_briefing_prompt: Optional[str] = None,
-        override_critic_prompt: Optional[str] = None,
-        override_refine_prompt: Optional[str] = None,
+        override_stage1_prompt: Optional[str] = None,
+        override_stage2_prompt: Optional[str] = None,
+        override_stage3_prompt: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
         """
         对一个周期内的重要新闻进行宏观总结和未来展望。
-        采用“起草-批判-改进”的三步工作流。
+        采用“主题聚合 -> 草稿生成 -> 精炼定稿”的三阶段工作流。
         允许通过参数覆盖所有三个核心提示词，以支持评估和实验。
         """
-        logger.info("启动三步简报生成流程...")
+        logger.info("启动三阶段简报生成流程...")
 
-        # --- 步骤 0: 准备原始材料和确定提示词 ---
+        # --- 准备原始材料和确定提示词 ---
         try:
+            # 为了向后兼容和提供上下文，我们同时准备两种格式的原始材料
             article_summaries = "\n".join(
                 [
                     f"- {a['title']} ({a.get('importance', 'N/A')}): {a['summary']}"
@@ -229,99 +235,106 @@ class LLMProcessor:
                 return None
 
             # 决定在本次运行中使用哪个提示词版本
+            clustering_prompt_to_use = (
+                override_stage1_prompt
+                if override_stage1_prompt is not None
+                else self.prompt_clustering_stage1
+            )
             briefing_prompt_to_use = (
-                override_briefing_prompt
-                if override_briefing_prompt is not None
-                else self.system_prompt_briefing
+                override_stage2_prompt
+                if override_stage2_prompt is not None
+                else self.prompt_briefing_stage2
             )
-            critic_prompt_to_use = (
-                override_critic_prompt
-                if override_critic_prompt is not None
-                else self.prompt_critic
-            )
-            refine_prompt_to_use = (
-                override_refine_prompt
-                if override_refine_prompt is not None
-                else self.prompt_refine
+            refinement_prompt_to_use = (
+                override_stage3_prompt
+                if override_stage3_prompt is not None
+                else self.prompt_refinement_stage3
             )
 
         except Exception as e:
             logger.error(f"准备原始材料或确定提示词时出错: {e}", exc_info=True)
             return None
 
-        # --- 步骤 1: 生成初稿 (Draft) ---
-        logger.debug("步骤 1: 生成简报初稿...")
+        # --- 阶段一: 主题聚合与洞察提炼 ---
+        logger.debug("阶段一: 主题聚合与洞察提炼...")
         try:
-            draft_prompt = (
-                f"请根据以下重点新闻列表生成一份市场分析报告：\n\n{article_summaries}"
+            stage1_user_prompt = f"请根据以下新闻列表进行处理:\n\n{article_summaries}"
+            response_stage1 = self.client.chat.completions.create(
+                model=self.model_name,
+                messages=[
+                    {"role": "system", "content": clustering_prompt_to_use},
+                    {"role": "user", "content": stage1_user_prompt},
+                ],
+                response_format={"type": "json_object"},
+                temperature=0.2,
+                timeout=1800,
             )
-            response_v1 = self.client.chat.completions.create(
+            stage1_result = json.loads(response_stage1.choices[0].message.content)
+            thematic_insights = stage1_result.get("thematic_insights", [])
+            usage1 = response_stage1.usage
+            self.total_usage["prompt_tokens"] += usage1.prompt_tokens
+            self.total_usage["completion_tokens"] += usage1.completion_tokens
+        except Exception as e:
+            logger.error(f"阶段一 (主题聚合) 执行失败: {e}", exc_info=True)
+            return None
+
+        # --- 阶段二: 基于洞察生成简报草稿 ---
+        logger.debug("阶段二: 基于洞察生成简报草稿...")
+        try:
+            stage2_input = {
+                "thematic_insights": thematic_insights,
+                "original_news": article_summaries,  # 将原始新闻传入，供参考
+            }
+            stage2_user_prompt = json.dumps(stage2_input, ensure_ascii=False, indent=2)
+
+            response_stage2 = self.client.chat.completions.create(
                 model=self.model_name,
                 messages=[
                     {"role": "system", "content": briefing_prompt_to_use},
-                    {"role": "user", "content": draft_prompt},
+                    {"role": "user", "content": stage2_user_prompt},
                 ],
                 response_format={"type": "json_object"},
                 temperature=0.7,
                 timeout=1800,
             )
-            report_v1 = json.loads(response_v1.choices[0].message.content)
-            usage1 = response_v1.usage
-            self.total_usage["prompt_tokens"] += usage1.prompt_tokens
-            self.total_usage["completion_tokens"] += usage1.completion_tokens
-        except Exception as e:
-            logger.error(f"生成简报初稿时出错: {e}", exc_info=True)
-            return None
-
-        # --- 步骤 2: 生成批判 (Critique) ---
-        logger.debug("步骤 2: 对初稿进行批判...")
-        try:
-            critic_prompt_user = f"原始材料:\n{article_summaries}\n---\n\
-            待审查的报告初稿:\n{json.dumps(report_v1, ensure_ascii=False, indent=2)}"
-            response_critique = self.client.chat.completions.create(
-                model=self.model_name,
-                messages=[
-                    {"role": "system", "content": critic_prompt_to_use},
-                    {"role": "user", "content": critic_prompt_user},
-                ],
-                temperature=0.1,
-                timeout=1800,
-            )
-            critique = response_critique.choices[0].message.content
-            usage2 = response_critique.usage
+            stage2_draft = json.loads(response_stage2.choices[0].message.content)
+            usage2 = response_stage2.usage
             self.total_usage["prompt_tokens"] += usage2.prompt_tokens
             self.total_usage["completion_tokens"] += usage2.completion_tokens
         except Exception as e:
-            logger.error(f"生成批判意见时出错: {e}", exc_info=True)
-            logger.warning("批判步骤失败，将直接返回初稿。")
-            return report_v1
+            logger.error(f"阶段二 (草稿生成) 执行失败: {e}", exc_info=True)
+            return None
 
-        # --- 步骤 3: 生成最终报告 (Refine) ---
-        logger.debug("步骤 3: 结合批判意见生成最终报告...")
+        # --- 阶段三: 精炼定稿 ---
+        logger.debug("阶段三: 结合洞察与原文，精炼定稿...")
         try:
-            refine_prompt_user = f"原始材料:\n{article_summaries}\n---\n\
-            报告初稿:\n{json.dumps(report_v1, ensure_ascii=False, indent=2)}\n---\n\
-            需要采纳的修改意见:\n{critique}"
-            response_final = self.client.chat.completions.create(
+            stage3_input = {
+                "stage1_thematic_insights": thematic_insights,
+                "stage2_draft_output": stage2_draft,
+                "original_news": article_summaries,
+            }
+            stage3_user_prompt = json.dumps(stage3_input, ensure_ascii=False, indent=2)
+
+            response_stage3 = self.client.chat.completions.create(
                 model=self.model_name,
                 messages=[
-                    {"role": "system", "content": refine_prompt_to_use},
-                    {"role": "user", "content": refine_prompt_user},
+                    {"role": "system", "content": refinement_prompt_to_use},
+                    {"role": "user", "content": stage3_user_prompt},
                 ],
                 response_format={"type": "json_object"},
                 temperature=0.5,
                 timeout=1800,
             )
-            final_report = json.loads(response_final.choices[0].message.content)
-            usage3 = response_final.usage
+            final_report = json.loads(response_stage3.choices[0].message.content)
+            usage3 = response_stage3.usage
             self.total_usage["prompt_tokens"] += usage3.prompt_tokens
             self.total_usage["completion_tokens"] += usage3.completion_tokens
-            logger.info("三步简报生成流程完成。")
+            logger.info("三阶段简报生成流程成功完成。")
             return final_report
         except Exception as e:
-            logger.error(f"生成最终报告时出错: {e}", exc_info=True)
-            logger.warning("最终改进步骤失败，将直接返回初稿。")
-            return report_v1
+            logger.error(f"阶段三 (精炼定稿) 执行失败: {e}", exc_info=True)
+            logger.warning("最终精炼步骤失败，将直接返回第二阶段的草稿。")
+            return stage2_draft
 
     def get_stat(self):
         return self.total_usage, self.article_stats
