@@ -154,10 +154,13 @@ class VectorStore:
             logger.error(log_message, exc_info=True)
 
     def list_all_briefings(
-        self, sort_by: str = "generation_date", ascending: bool = False
+        self,
+        sort_by: str = "generation_date",
+        ascending: bool = False,
+        limit: Optional[int] = None,
     ) -> List[Any]:
         """
-        从LanceDB中查询所有已存储的简报，并支持排序。
+        从LanceDB中查询所有已存储的简报，并支持排序和数量限制。
         """
         briefing_table_name = "briefings"
         try:
@@ -180,16 +183,20 @@ class VectorStore:
                 logger.warning(log_message)
                 sort_by = "generation_date"
 
-            df_sorted = df.sort_values(by=sort_by, ascending=ascending).drop(
-                columns=["vector"]
-            )
+            df_sorted = df.sort_values(by=sort_by, ascending=ascending)
 
-            if "generation_date" in df_sorted.columns:
-                df_sorted["generation_date"] = pd.to_datetime(
-                    df_sorted["generation_date"]
+            # 在转换格式前应用 limit
+            if limit is not None and limit > 0:
+                df_sorted = df_sorted.head(limit)
+
+            df_final = df_sorted.drop(columns=["vector"])
+
+            if "generation_date" in df_final.columns:
+                df_final["generation_date"] = pd.to_datetime(
+                    df_final["generation_date"]
                 ).dt.strftime("%Y-%m-%d %H:%M:%S")
 
-            return df_sorted.to_dict("records")
+            return df_final.to_dict("records")
         except Exception:
             log_message = f"查询或处理简报数据时出错: {briefing_table_name}"
             logger.error(log_message, exc_info=True)

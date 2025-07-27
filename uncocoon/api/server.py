@@ -72,6 +72,7 @@ async def get_all_briefings(
         enum=["generation_date", "importance_score"],
     ),
     order: str = Query("desc", description="排序顺序", enum=["asc", "desc"]),
+    limit: int = Query(60, description="返回结果的最大数量", ge=1, le=100),
 ):
     """
     获取所有已存储的【定时宏观简报】。
@@ -81,7 +82,7 @@ async def get_all_briefings(
     """
     ascending = order == "asc"
     briefings = core_agent.vector_store.list_all_briefings(
-        sort_by=sort_by, ascending=ascending
+        sort_by=sort_by, ascending=ascending, limit=limit
     )
     return briefings
 
