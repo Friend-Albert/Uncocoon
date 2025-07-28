@@ -1,15 +1,29 @@
 :root {
-    --primary-color: #3498db;
-    --primary-hover-color: #2980b9;
-    --background-color: #f4f7f9;
-    --card-background-color: #ffffff;
-    --text-color: #333;
-    --subtle-text-color: #666;
-    --border-color: #e0e6ed;
-    --shadow-color: rgba(0, 0, 0, 0.08);
-    --success-color: #2ecc71;
-    --error-color: #e74c3c;
     --font-family: 'Noto Sans SC', sans-serif;
+
+    /* Light Theme (Default) */
+    --bg-color: #f4f7f9;
+    --panel-bg-color: #ffffff;
+    --text-color: #333333;
+    --subtle-text-color: #666666;
+    --border-color: #e0e6ed;
+    --primary-color: #3498db;
+    --primary-glow-color: rgba(52, 152, 219, 0.2);
+    --accent-color: #e74c3c;
+    --shadow-color: rgba(0, 0, 0, 0.08);
+}
+
+.dark-theme {
+    /* Dark Theme */
+    --bg-color: #1a1a2e;
+    --panel-bg-color: #16213e;
+    --text-color: #e0e6ed;
+    --subtle-text-color: #a9b3c1;
+    --border-color: #0f3460;
+    --primary-color: #3498db;
+    --primary-glow-color: rgba(52, 152, 219, 0.5);
+    --accent-color: #e94560;
+    --shadow-color: rgba(0, 0, 0, 0.2);
 }
 
 * {
@@ -20,149 +34,123 @@
 
 body {
     font-family: var(--font-family);
-    background-color: var(--background-color);
+    background-color: var(--bg-color);
     color: var(--text-color);
-    line-height: 1.6;
+    line-height: 1.7;
+    transition: background-color 0.3s, color 0.3s;
 }
 
 .container {
-    max-width: 900px;
+    max-width: 1200px;
     margin: 0 auto;
     padding: 2rem;
 }
 
 .header {
-    text-align: center;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
     margin-bottom: 3rem;
 }
 
-.header h1 {
-    font-size: 2.5rem;
+.header-content h1 {
+    font-size: 3rem;
     font-weight: 700;
     color: var(--primary-color);
+    letter-spacing: 1px;
+    text-shadow: 0 0 10px var(--primary-glow-color);
 }
 
-.header .subtitle {
-    font-size: 1.1rem;
+.header-content .subtitle {
+    font-size: 1.2rem;
     color: var(--subtle-text-color);
     margin-top: 0.5rem;
 }
 
-main > section {
-    background-color: var(--card-background-color);
-    border-radius: 8px;
-    padding: 2rem;
-    margin-bottom: 2rem;
-    box-shadow: 0 4px 12px var(--shadow-color);
+.theme-switcher {
+    background: var(--panel-bg-color);
     border: 1px solid var(--border-color);
-}
-
-.latest-briefing-section {
-    background-color: #eaf5ff; /* A light blue to stand out */
-    border: 1px solid var(--primary-color);
-}
-
-.latest-briefing-section .briefing-card {
-    border: none;
-    background-color: transparent;
-    box-shadow: none;
-}
-
-.latest-briefing-section .briefing-card:hover {
-    transform: none;
-    box-shadow: none;
-}
-
-.query-section h2, .briefings-header h2, .latest-briefing-section h2 {
-    font-size: 1.5rem;
-    margin-bottom: 1.5rem;
-    border-bottom: 2px solid var(--primary-color);
-    padding-bottom: 0.5rem;
-    display: inline-block;
-}
-
-#query-form {
-    display: flex;
-    gap: 1rem;
-}
-
-#topic-input {
-    flex-grow: 1;
-    padding: 0.75rem 1rem;
-    border: 1px solid var(--border-color);
-    border-radius: 4px;
-    font-size: 1rem;
-    transition: border-color 0.3s, box-shadow 0.3s;
-}
-
-#topic-input:focus {
-    outline: none;
-    border-color: var(--primary-color);
-    box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.2);
-}
-
-#submit-button {
-    padding: 0.75rem 1.5rem;
-    background-color: var(--primary-color);
-    color: white;
-    border: none;
-    border-radius: 4px;
-    font-size: 1rem;
-    font-weight: 500;
+    border-radius: 50%;
+    width: 44px;
+    height: 44px;
     cursor: pointer;
-    transition: background-color 0.3s, transform 0.1s;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    box-shadow: 0 2px 5px var(--shadow-color);
+    transition: all 0.3s ease;
 }
 
-#submit-button:hover {
-    background-color: var(--primary-hover-color);
+.theme-switcher:hover {
+    transform: scale(1.1);
+    box-shadow: 0 4px 10px var(--shadow-color);
 }
 
-#submit-button:active {
-    transform: translateY(1px);
+.theme-switcher svg {
+    width: 24px;
+    height: 24px;
+    color: var(--primary-color);
 }
 
-#submit-button:disabled {
-    background-color: #bdc3c7;
-    cursor: not-allowed;
+.sun-icon { display: none; }
+.moon-icon { display: block; }
+.dark-theme .sun-icon { display: block; }
+.dark-theme .moon-icon { display: none; }
+
+
+main {
+    display: grid;
+    gap: 2rem;
 }
 
-.status-message {
-    margin-top: 1rem;
-    padding: 0.75rem 1rem;
-    border-radius: 4px;
-    display: none; /* Hidden by default */
+.dashboard-panel {
+    background-color: var(--panel-bg-color);
+    border-radius: 12px;
+    padding: 2rem;
+    border: 1px solid var(--border-color);
+    box-shadow: 0 4px 12px var(--shadow-color);
+    transition: all 0.3s ease;
 }
 
-.status-message.success {
-    background-color: #eafaf1;
-    color: #25a25a;
-    display: block;
-}
-
-.status-message.error {
-    background-color: #fbeae5;
-    color: #c0392b;
-    display: block;
-}
-
-.briefings-header {
+.panel-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
     margin-bottom: 1.5rem;
+    border-bottom: 1px solid var(--border-color);
+    padding-bottom: 1rem;
+}
+
+.panel-header h2 {
+    font-size: 1.6rem;
+    color: var(--primary-color);
+    font-weight: 500;
+}
+
+#trends-chart-container {
+    width: 100%;
+    height: 400px;
 }
 
 .sort-controls {
     display: flex;
     align-items: center;
     gap: 0.5rem;
+    color: var(--subtle-text-color);
 }
 
 #sort-select {
-    padding: 0.5rem;
+    padding: 0.5rem 0.8rem;
     border: 1px solid var(--border-color);
-    border-radius: 4px;
-    background-color: white;
+    border-radius: 6px;
+    background-color: var(--bg-color);
+    color: var(--text-color);
+    font-size: 0.9rem;
+}
+
+#sort-select:focus {
+    outline: none;
+    border-color: var(--primary-color);
 }
 
 .briefings-list {
@@ -171,16 +159,16 @@ main > section {
 }
 
 .briefing-card {
-    background-color: #fdfdfd;
+    background-color: var(--panel-bg-color);
     border: 1px solid var(--border-color);
-    border-radius: 6px;
+    border-radius: 8px;
     padding: 1.5rem;
-    transition: box-shadow 0.3s, transform 0.3s;
+    transition: background-color 0.3s, border-color 0.3s, transform 0.3s;
 }
 
 .briefing-card:hover {
     transform: translateY(-3px);
-    box-shadow: 0 6px 15px var(--shadow-color);
+    border-color: var(--primary-color);
 }
 
 .card-header {
@@ -191,15 +179,15 @@ main > section {
 }
 
 .card-header h3 {
-    font-size: 1.2rem;
-    margin-right: 1rem;
+    font-size: 1.3rem;
+    color: var(--text-color);
 }
 
 .importance-badge {
-    background-color: var(--primary-color);
+    background-color: var(--accent-color);
     color: white;
-    padding: 0.3rem 0.6rem;
-    border-radius: 12px;
+    padding: 0.3rem 0.7rem;
+    border-radius: 16px;
     font-size: 0.8rem;
     font-weight: 500;
     white-space: nowrap;
@@ -212,44 +200,53 @@ main > section {
 }
 
 .card-content h4 {
-    font-size: 1rem;
+    font-size: 1.1rem;
+    color: var(--primary-color);
     margin-top: 1rem;
     margin-bottom: 0.5rem;
 }
 
-.card-content p, .card-content ul {
-    font-size: 0.95rem;
-    color: #444;
+.card-content p {
+    font-size: 1rem;
+    color: var(--subtle-text-color);
 }
 
-.card-content ul {
-    padding-left: 1.2rem;
+#latest-briefing-section .panel-header h2 {
+    color: var(--accent-color);
+}
+
+#latest-briefing-section .briefing-card {
+    border-left: 4px solid var(--accent-color);
 }
 
 .pagination-controls {
     display: flex;
     justify-content: center;
     align-items: center;
-    margin-top: 1.5rem;
+    margin-top: 2rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border-color);
 }
 
 .pagination-controls button {
-    padding: 0.5rem 1rem;
-    background-color: var(--primary-color);
-    color: white;
-    border: none;
-    border-radius: 4px;
+    padding: 0.6rem 1.2rem;
+    background-color: transparent;
+    color: var(--primary-color);
+    border: 1px solid var(--primary-color);
+    border-radius: 6px;
     font-size: 0.9rem;
     cursor: pointer;
-    transition: background-color 0.3s;
+    transition: background-color 0.3s, color 0.3s;
 }
 
-.pagination-controls button:hover {
-    background-color: var(--primary-hover-color);
+.pagination-controls button:hover:not(:disabled) {
+    background-color: var(--primary-color);
+    color: white;
 }
 
 .pagination-controls button:disabled {
-    background-color: #bdc3c7;
+    border-color: var(--subtle-text-color);
+    color: var(--subtle-text-color);
     cursor: not-allowed;
 }
 
@@ -257,44 +254,70 @@ main > section {
     margin: 0 1.5rem;
     font-size: 1rem;
     font-weight: 500;
-    color: var(--subtle-text-color);
+    color: var(--text-color);
+}
+
+.status-message {
+    margin-top: 1rem;
+    padding: 1rem;
+    border-radius: 8px;
+    text-align: center;
+}
+
+.status-message.success {
+    background-color: rgba(46, 204, 113, 0.1);
+    color: #2ecc71;
+}
+
+.status-message.error {
+    background-color: rgba(231, 76, 60, 0.1);
+    color: #e74c3c;
 }
 
 .footer {
     text-align: center;
-    margin-top: 3rem;
-    padding-top: 1.5rem;
+    margin-top: 4rem;
+    padding-top: 2rem;
     border-top: 1px solid var(--border-color);
     font-size: 0.9rem;
     color: var(--subtle-text-color);
 }
 
-/* Skeleton Loader */
 .skeleton-loader {
-    background-color: #e0e6ed;
-    border-radius: 6px;
+    background-color: var(--panel-bg-color);
+    border-radius: 8px;
     padding: 1.5rem;
-    height: 200px;
-    animation: pulse 1.5s infinite ease-in-out;
+    height: 250px;
+    position: relative;
+    overflow: hidden;
+}
+
+.skeleton-loader::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -150%;
+    width: 150%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(128, 128, 128, 0.1), transparent);
+    animation: pulse 2s infinite ease-in-out;
 }
 
 @keyframes pulse {
-    0% { background-color: #e0e6ed; }
-    50% { background-color: #f0f3f6; }
-    100% { background-color: #e0e6ed; }
+    0% { left: -150%; }
+    100% { left: 150%; }
 }
 
-/* Responsive Design */
-@media (max-width: 600px) {
+@media (max-width: 768px) {
     .container {
         padding: 1rem;
     }
-
-    #query-form {
+    .header {
         flex-direction: column;
+        align-items: flex-start;
+        gap: 1.5rem;
     }
-
-    .briefings-header {
+    .panel-header {
         flex-direction: column;
         align-items: flex-start;
         gap: 1rem;

@@ -1,15 +1,11 @@
 document.addEventListener('DOMContentLoaded', () => {
     // --- DOM Elements ---
-    const queryForm = document.getElementById('query-form');
-    const topicInput = document.getElementById('topic-input');
-    const submitButton = document.getElementById('submit-button');
-    const queryStatus = document.getElementById('query-status');
-
+    const themeSwitcher = document.getElementById('theme-switcher');
     const sortSelect = document.getElementById('sort-select');
     const briefingsList = document.getElementById('briefings-list');
     const loadStatus = document.getElementById('load-status');
     const latestBriefingSection = document.getElementById('latest-briefing-section');
-
+    const trendsChartContainer = document.getElementById('trends-chart-container');
     const paginationControls = document.getElementById('pagination-controls');
     const prevButton = document.getElementById('prev-button');
     const nextButton = document.getElementById('next-button');
@@ -19,111 +15,188 @@ document.addEventListener('DOMContentLoaded', () => {
     let allBriefings = [];
     let historicalBriefings = [];
     let currentPage = 0;
+    let trendsChart = null;
+    let currentTheme = 'light';
 
     const API_BASE_URL = '/api/v1';
 
-    /**
-     * Shows a status message.
-     * @param {HTMLElement} element - The status message element.
-     * @param {string} message - The message to display.
-     * @param {string} type - 'success' or 'error'.
-     */
-    const showStatusMessage = (element, message, type) => {
-        element.textContent = message;
-        element.className = `status-message ${type}`;
+    // --- Theme Management ---
+    const applyTheme = (theme) => {
+        document.body.classList.remove('light-theme', 'dark-theme');
+        document.body.classList.add(`${theme}-theme`);
+        currentTheme = theme;
+        localStorage.setItem('theme', theme);
+        // Re-render chart with the new theme
+        if (trendsChart) {
+            fetchAndRenderTrends(true); // Force re-render with new theme
+        }
     };
 
-    /**
-     * Fetches and displays briefings.
-     */
-    const fetchBriefings = async () => {
-        briefingsList.innerHTML = '<div class="skeleton-loader"></div>';
-        latestBriefingSection.innerHTML = '<div class="skeleton-loader"></div>';
-        showStatusMessage(loadStatus, '', '');
-        paginationControls.style.display = 'none';
+    const toggleTheme = () => {
+        const newTheme = currentTheme === 'light' ? 'dark' : 'light';
+        applyTheme(newTheme);
+    };
 
-        const sortBy = sortSelect.value;
-        const order = 'desc';
+    const loadTheme = () => {
+        const savedTheme = localStorage.getItem('theme');
+        const systemPrefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        applyTheme(savedTheme || (systemPrefersDark ? 'dark' : 'light'));
+    };
+
+    // --- Chart Rendering ---
+    const renderTrendsChart = (trends) => {
+        if (!trendsChartContainer) return;
+        if (!trends || trends.length === 0) {
+            trendsChartContainer.innerHTML = '<p class="status-message">暂无热点趋势数据。</p>';
+            return;
+        }
+
+        // Dispose the old chart instance if it exists
+        if (trendsChart) {
+            trendsChart.dispose();
+        }
+
+        trendsChart = echarts.init(trendsChartContainer, currentTheme === 'dark' ? 'dark' : null);
+
+        const chartOption = {
+            backgroundColor: 'transparent',
+            tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+            grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+            xAxis: { type: 'value', boundaryGap: [0, 0.01] },
+            yAxis: { 
+                type: 'category', 
+                data: trends.map(t => t.industry).reverse(),
+                axisLabel: {
+                    fontSize: 14, // 增大Y轴字体大小
+                    fontWeight: 'bold'
+                }
+            },
+            series: [{
+                name: '热度分数',
+                type: 'bar',
+                data: trends.map(t => t.score).reverse(),
+                itemStyle: {
+                    borderRadius: [0, 5, 5, 0],
+                    color: currentTheme === 'dark' 
+                        ? new echarts.graphic.LinearGradient(1, 0, 0, 0, [{ offset: 0, color: '#3498db' }, { offset: 1, color: '#1a1a2e' }])
+                        : '#3498db'
+                },
+                emphasis: {
+                    itemStyle: {
+                        color: '#e94560'
+                    }
+                }
+            }]
+        };
+        trendsChart.setOption(chartOption);
+        window.addEventListener('resize', () => trendsChart.resize());
+    };
+
+    const fetchAndRenderTrends = async (forceRerender = false) => {
+        try {
+            // Avoid re-fetching if we just want to re-render with a new theme
+            if (!forceRerender || !trendsChart) {
+                 const response = await fetch(`${API_BASE_URL}/trends?sort_by=score&limit=10`);
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                const trends = await response.json();
+                renderTrendsChart(trends);
+            } else {
+                // Get data from existing chart to re-render
+                const existingData = trendsChart.getOption().series[0].data;
+                const existingCategories = trendsChart.getOption().yAxis[0].data;
+                const trends = existingCategories.map((industry, i) => ({ industry, score: existingData[i] })).reverse();
+                renderTrendsChart(trends);
+            }
+        } catch (error) {
+            console.error('获取趋势数据失败:', error);
+            if(trendsChartContainer) trendsChartContainer.innerHTML = '<p class="status-message error">无法加载热点趋势图表。</p>';
+        }
+    };
+
+    // --- Briefing Rendering (largely unchanged) ---
+    const showBriefingStatus = (message, type) => {
+        if (!loadStatus) return;
+        loadStatus.textContent = message;
+        loadStatus.className = `status-message ${type}`;
+        loadStatus.style.display = message ? 'block' : 'none';
+    };
+
+    const fetchBriefings = async () => {
+        if(briefingsList) briefingsList.innerHTML = '<div class="skeleton-loader"></div>';
+        if(latestBriefingSection) latestBriefingSection.innerHTML = '<div class="skeleton-loader"></div>';
+        showBriefingStatus('', '');
+        if(paginationControls) paginationControls.style.display = 'none';
 
         try {
+            const sortBy = sortSelect.value;
+            const order = 'desc';
             const response = await fetch(`${API_BASE_URL}/briefings?sort_by=${sortBy}&order=${order}`);
-            if (!response.ok) {
-                throw new Error(`HTTP error! status: ${response.status}`);
-            }
+            if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
             allBriefings = await response.json();
 
             renderLatestBriefing();
 
-            // Use all briefings for the paginated historical view
-            historicalBriefings = allBriefings;
+            historicalBriefings = allBriefings.slice(1);
             currentPage = 0;
             
             if (historicalBriefings.length > 0) {
                renderHistoricalBriefing();
             } else {
-               briefingsList.innerHTML = '';
-               showStatusMessage(loadStatus, '暂无历史简报。', 'success');
+               if(briefingsList) briefingsList.innerHTML = '';
+               showBriefingStatus('暂无历史简报。', 'success');
             }
-
         } catch (error) {
             console.error('获取简报失败:', error);
-            showStatusMessage(loadStatus, '无法加载历史简报，请稍后重试。', 'error');
-            briefingsList.innerHTML = '';
-            latestBriefingSection.innerHTML = '';
+            showBriefingStatus('无法加载历史简报，请稍后重试。', 'error');
+            if(briefingsList) briefingsList.innerHTML = '';
+            if(latestBriefingSection) latestBriefingSection.innerHTML = '';
         }
     };
 
-    /**
-     * Renders the single latest briefing at the top.
-     */
     const renderLatestBriefing = () => {
+        if (!latestBriefingSection) return;
         latestBriefingSection.innerHTML = '';
         if (allBriefings.length === 0) {
-            // If you want to show a message in the latest section when it's empty
-            latestBriefingSection.innerHTML = '<p>暂无最新洞察。</p>';
+            latestBriefingSection.style.display = 'none';
             return;
         }
+        latestBriefingSection.style.display = 'block';
 
-        // Find the briefing with the most recent date
-        const latestBriefing = [...allBriefings].sort((a, b) => new Date(b.generation_date) - new Date(a.generation_date))[0];
+        const latestBriefing = allBriefings[0];
+        const formattedDate = new Date(latestBriefing.generation_date).toLocaleString('zh-CN', { hour12: false });
 
-        const card = document.createElement('article');
-        card.className = 'briefing-card latest';
-
-        const formattedDate = new Date(latestBriefing.generation_date).toLocaleString('zh-CN');
-
-        card.innerHTML = `
-            <div class="card-header">
+        latestBriefingSection.innerHTML = `
+            <div class="panel-header">
                 <h2>最新洞察</h2>
                 <span class="importance-badge">重要性: ${latestBriefing.importance_score}</span>
             </div>
-            <p class="card-meta">发布于：${formattedDate}</p>
-            <div class="card-content">
-                <h4>时事简评</h4>
-                <p>${latestBriefing.briefing_summary.replace(/\n/g, '<br>')}</p>
-                <h4>未来关注点</h4>
-                <p>${latestBriefing.briefing_focus.replace(/\n/g, '<br>')}</p>
+            <div class="panel-content">
+                <article class="briefing-card">
+                    <p class="card-meta">发布于：${formattedDate}</p>
+                    <div class="card-content">
+                        <h4>时事简评</h4>
+                        <p>${latestBriefing.briefing_summary.replace(/\n/g, '<br>')}</p>
+                        <h4>未来关注点</h4>
+                        <p>${latestBriefing.briefing_focus.replace(/\n/g, '<br>')}</p>
+                    </div>
+                </article>
             </div>
         `;
-        latestBriefingSection.appendChild(card);
     };
 
-    /**
-     * Renders the historical briefing for the current page.
-     */
     const renderHistoricalBriefing = () => {
+        if (!briefingsList) return;
         briefingsList.innerHTML = '';
         if (historicalBriefings.length === 0) {
-            showStatusMessage(loadStatus, '暂无历史简报。', 'success');
-            paginationControls.style.display = 'none';
+            showBriefingStatus('暂无历史简报。', 'success');
+            if(paginationControls) paginationControls.style.display = 'none';
             return;
         }
 
         const briefing = historicalBriefings[currentPage];
         const card = document.createElement('article');
         card.className = 'briefing-card';
-
-        const formattedDate = new Date(briefing.generation_date).toLocaleString('zh-CN');
+        const formattedDate = new Date(briefing.generation_date).toLocaleString('zh-CN', { hour12: false });
 
         card.innerHTML = `
             <div class="card-header">
@@ -142,75 +215,29 @@ document.addEventListener('DOMContentLoaded', () => {
         updatePaginationControls();
     };
     
-    /**
-     * Updates the pagination controls' state (buttons, page info).
-     */
     const updatePaginationControls = () => {
+        if (!paginationControls) return;
         if (historicalBriefings.length <= 1) {
             paginationControls.style.display = 'none';
             return;
         }
         
         paginationControls.style.display = 'flex';
-        pageInfo.textContent = `第 ${currentPage + 1} / ${historicalBriefings.length} 篇`;
-        
-        prevButton.disabled = currentPage === 0;
-        nextButton.disabled = currentPage === historicalBriefings.length - 1;
-    };
-
-    /**
-     * Handles the form submission for a new topic query.
-     * @param {Event} event - The form submission event.
-     */
-    const handleQuerySubmit = async (event) => {
-        event.preventDefault();
-        const topic = topicInput.value.trim();
-        if (!topic) return;
-
-        submitButton.disabled = true;
-        submitButton.textContent = '分析中...';
-        showStatusMessage(queryStatus, '', '');
-
-        try {
-            const response = await fetch(`${API_BASE_URL}/reports`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({ topic }),
-            });
-
-            if (!response.ok) {
-                const errorData = await response.json().catch(() => ({ detail: '请求失败，请检查网络或联系管理员。' }));
-                throw new Error(errorData.detail || 'An unknown error occurred.');
-            }
-
-            const result = await response.json();
-            showStatusMessage(queryStatus, result.message || '请求已成功提交。', 'success');
-            topicInput.value = '';
-
-        } catch (error) {
-            console.error('提交主题失败:', error);
-            showStatusMessage(queryStatus, error.message, 'error');
-        } finally {
-            submitButton.disabled = false;
-            submitButton.textContent = '生成分析报告';
-        }
+        if(pageInfo) pageInfo.textContent = `第 ${currentPage + 1} / ${historicalBriefings.length} 篇`;
+        if(prevButton) prevButton.disabled = currentPage === 0;
+        if(nextButton) nextButton.disabled = currentPage === historicalBriefings.length - 1;
     };
 
     // --- Event Listeners ---
-    queryForm.addEventListener('submit', handleQuerySubmit);
-    
-    sortSelect.addEventListener('change', fetchBriefings);
-
-    prevButton.addEventListener('click', () => {
+    if(themeSwitcher) themeSwitcher.addEventListener('click', toggleTheme);
+    if(sortSelect) sortSelect.addEventListener('change', fetchBriefings);
+    if(prevButton) prevButton.addEventListener('click', () => {
         if (currentPage > 0) {
             currentPage--;
             renderHistoricalBriefing();
         }
     });
-
-    nextButton.addEventListener('click', () => {
+    if(nextButton) nextButton.addEventListener('click', () => {
         if (currentPage < historicalBriefings.length - 1) {
             currentPage++;
             renderHistoricalBriefing();
@@ -218,5 +245,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     // --- Initial Load ---
+    loadTheme();
+    fetchAndRenderTrends();
     fetchBriefings();
 });
