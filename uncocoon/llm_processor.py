@@ -195,14 +195,21 @@ class LLMProcessor:
         """
         为给定文本生成 embedding 向量。
         """
+        embeddings = self.get_embeddings([text])
+        return embeddings[0] if embeddings else None
+
+    def get_embeddings(self, texts: List[str]) -> Optional[List[List[float]]]:
+        """
+        为给定文本列表生成 embedding 向量列表。
+        """
         try:
             embedding_config = get_config_manager().get("embedding_model", {})
             model_name = embedding_config.get("model_name")
             if not model_name:
                 raise LLMConnectionError("Embedding 模型名称未在配置中找到。")
 
-            response = self.client.embeddings.create(input=[text], model=model_name)
-            return response.data[0].embedding
+            response = self.client.embeddings.create(input=texts, model=model_name)
+            return [d.embedding for d in response.data]
         except Exception as e:
             logger.error(f"生成 embedding 时出错: {e}")
             return None

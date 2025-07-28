@@ -142,6 +142,16 @@ class Database:
                     )
                 """
                 )
+                # --- 新增：trend_scores 表 ---
+                self.conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS trend_scores (
+                        industry_name TEXT PRIMARY KEY,
+                        score REAL NOT NULL,
+                        last_updated DATETIME NOT NULL
+                    )
+                    """
+                )
             logger.info(f"数据库 '{self.db_path}' 初始化成功。")
         except sqlite3.Error as e:
             logger.error(f"数据库初始化时出错: {e}")
@@ -393,6 +403,74 @@ class Database:
                 )
         except sqlite3.Error as e:
             logger.error(f"删除旧文章时出错: {e}")
+
+    def increment_trend_score(self, industry_name: str, score_increment: float):
+        """
+        增加一个行业的趋势分数。如果行业不存在，则创建它。
+        使用 UPSERT (INSERT ON CONFLICT) 语法保证原子性和线程安全。
+
+        Args:
+            industry_name (str): 行业名称。
+            score_increment (float): 本次要增加的分数。
+        """
+        sql = """ INSERT INTO trend_scores (industry_name, score, last_updated)
+                  VALUES (?, ?, ?)
+                  ON CONFLICT(industry_name)
+                  DO UPDATE SET
+                      score = score + excluded.score,
+                      last_updated = excluded.last_updated; """
+        try:
+            with self.conn:
+                beijing_tz = timezone("Asia/Shanghai")
+                now_beijing = datetime.now(beijing_tz)
+                self.conn.execute(sql, (industry_name, score_increment, now_beijing))
+        except sqlite3.Error as e:
+            logger.error(f"更新行业趋势分数 '{industry_name}' 时出错: {e}")
+
+    def apply_time_decay(self, decay_factor: float):
+        """
+        对所有行业的趋势分数应用时间衰减。
+
+        Args:
+            decay_factor (float): 衰减因子，例如 0.95。
+        """
+        sql = "UPDATE trend_scores SET score = score * ?"
+        try:
+            with self.conn:
+                cursor = self.conn.execute(sql, (decay_factor,))
+                logger.info(
+                    f"已对 {cursor.rowcount} 个行业应用时间衰减 "
+                    f"(因子: {decay_factor})。"
+                )
+        except sqlite3.Error as e:
+            logger.error(f"应用时间衰减时出错: {e}")
+
+    def get_trend_scores(
+        self, sort_by: str = "score", limit: int = 20
+    ) -> List[Dict[str, Any]]:
+        """
+        获取排序后的行业趋势分数。
+
+        Args:
+            sort_by (str): 排序字段，'score' 或 'last_updated'。
+            limit (int): 返回的条目数量。
+
+        Returns:
+            List[Dict[str, Any]]: 排序后的行业趋势分数列表。
+        """
+        if sort_by not in ["score", "last_updated"]:
+            sort_by = "score"  # 默认为 score
+
+        sql = (
+            f"SELECT industry_name, score, last_updated "
+            f"FROM trend_scores ORDER BY {sort_by} DESC LIMIT ?"
+        )
+        try:
+            cursor = self.conn.execute(sql, (limit,))
+            return [dict(row) for row in cursor.fetchall()]
+        except sqlite3.Error as e:
+            logger.error(f"获取行业趋势分数时出错: {e}")
+            return []
 
     def close(self):
         if self.conn:

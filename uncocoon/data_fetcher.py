@@ -179,9 +179,15 @@ class DataFetcher:
                 response.raise_for_status()  # 检查 HTTP 错误
 
                 # 尝试解码内容，优先使用响应头中的编码，否则使用 utf-8
-                content = response.content.decode(
-                    response.encoding or "utf-8", errors="ignore"
-                )
+                try:
+                    content = response.content.decode("utf-8")
+                except UnicodeDecodeError:
+                    try:
+                        content = response.content.decode("gbk")
+                    except UnicodeDecodeError:
+                        content = response.content.decode(
+                            response.encoding or "latin-1", errors="replace"
+                        )
 
                 # 预处理：替换常见的非标准 HTML 实体，例如 &nbsp; 为空格
                 # 这是一种启发式方法，旨在解决特定类型的解析问题

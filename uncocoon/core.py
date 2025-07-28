@@ -11,6 +11,7 @@ from uncocoon.logger_config import logger
 from uncocoon.notifier import Notifier
 from uncocoon.reporting import Reporting
 from uncocoon.retriever import HybridRetriever
+from uncocoon.trend_analyzer import TrendAnalyzer  # 导入 TrendAnalyzer
 from uncocoon.vector_store import VectorStore  # 重新添加导入
 
 
@@ -57,6 +58,7 @@ class SmartBriefCore:
 
         self.notifier = Notifier()
         self.cost_estimator = CostEstimator()
+        self.trend_analyzer = TrendAnalyzer(db=self.db)  # 实例化 TrendAnalyzer
         logger.info("SmartBriefCore 初始化完成。")
 
     def process_new_articles_task(self):
@@ -102,6 +104,12 @@ class SmartBriefCore:
                             self.vector_store.add_article(
                                 article_id, summary_for_embedding
                             )
+
+                        # 将提取的实体传递给 TrendAnalyzer
+                        entities = llm_result.get("entities", [])
+                        for entity in entities:
+                            self.trend_analyzer.add_entity(entity)
+
                         logger.info(
                             f"已处理文章: {article['title']}-"
                             f"{llm_result.get('importance')}-"
@@ -249,3 +257,9 @@ class SmartBriefCore:
             logger.error(f"生成报告任务发生严重错误: {e}", exc_info=True)
         finally:
             logger.info(f"--- [API任务结束] 为主题 '{topic}' 的报告生成 ---")
+
+    def apply_trend_decay_task(self):
+        """对所有行业的趋势分数应用时间衰减。"""
+        decay_factor = self.config_manager.get("trends", {}).get("decay_factor", 0.75)
+        logger.info(f"--- 应用趋势时间衰减 (因子: {decay_factor}) ---")
+        self.db.apply_time_decay(decay_factor)

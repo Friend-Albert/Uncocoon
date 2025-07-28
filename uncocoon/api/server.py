@@ -87,6 +87,24 @@ async def get_all_briefings(
     return briefings
 
 
+@app.get("/api/v1/trends", tags=["Trend Analysis"])
+async def get_current_trends(
+    sort_by: str = Query(
+        "score",
+        description="排序字段，'score' 或 'last_updated'",
+        enum=["score", "last_updated"],
+    ),
+    limit: int = Query(20, description="返回结果的最大数量", ge=1, le=50),
+):
+    """
+    获取当前热门行业趋势。
+
+    该端点从数据库中查询行业趋势分数，并支持排序和限制返回数量。
+    """
+    trends = core_agent.db.get_trend_scores(sort_by=sort_by, limit=limit)
+    return trends
+
+
 # --- Frontend Serving ---
 
 # 动态计算 static 目录的绝对路径，确保无论从哪里启动服务器都能找到它

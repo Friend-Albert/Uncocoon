@@ -43,6 +43,10 @@ class SmartBriefScheduler:
         """从去重数据库中删除旧链接。"""
         self.core.delete_old_dedup_links_task()
 
+    def apply_trend_decay_task(self):
+        """对所有行业的趋势分数应用时间衰减。"""
+        self.core.apply_trend_decay_task()
+
     def _schedule_jobs(self):
         """
         根据当前配置清除并重新向调度程序添加所有作业。
@@ -89,6 +93,12 @@ class SmartBriefScheduler:
             id="delete_old_dedup_links",
         )
 
+        self.scheduler.add_job(
+            self.apply_trend_decay_task,
+            CronTrigger(hour=3, minute=0),  # 每天凌晨3点执行
+            id="apply_trend_decay",
+        )
+
         logger.info("所有作业已根据当前配置重新加载。")
 
     def _reload_config_and_reschedule_task(self):
@@ -133,5 +143,7 @@ class SmartBriefScheduler:
             logger.info("SmartBrief 调度器正在关闭。")
         finally:
             if self.scheduler.running:
+                if hasattr(self.core, "trend_analyzer"):
+                    self.core.trend_analyzer.shutdown()
                 logger.info("正在关闭调度器...")
                 self.scheduler.shutdown()

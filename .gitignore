@@ -28,6 +28,7 @@ __pycache__/
 
 # Evaluation artifacts
 evaluation/
+/scripts
 
 # Config files
 config/config.yaml

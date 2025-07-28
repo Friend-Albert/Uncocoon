@@ -49,6 +49,7 @@ class TestAgentIntegration(unittest.TestCase):
                 ),
                 patch("uncocoon.core.HybridRetriever"),  # 修正：在core模块中patch
                 patch("uncocoon.notifier.Notifier"),
+                patch("uncocoon.core.TrendAnalyzer"),
             ):
                 # 尝试初始化 Agent
                 agent = SmartBriefScheduler()
