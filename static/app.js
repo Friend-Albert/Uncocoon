@@ -65,7 +65,7 @@ document.addEventListener('DOMContentLoaded', () => {
             xAxis: { type: 'value', boundaryGap: [0, 0.01] },
             yAxis: { 
                 type: 'category', 
-                data: trends.map(t => t.industry).reverse(),
+                data: trends.map(t => t.industry_name).reverse(),
                 axisLabel: {
                     fontSize: 14, // 增大Y轴字体大小
                     fontWeight: 'bold'
@@ -104,7 +104,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Get data from existing chart to re-render
                 const existingData = trendsChart.getOption().series[0].data;
                 const existingCategories = trendsChart.getOption().yAxis[0].data;
-                const trends = existingCategories.map((industry, i) => ({ industry, score: existingData[i] })).reverse();
+                const trends = existingCategories.map((industry_name, i) => ({ industry_name, score: existingData[i] })).reverse();
                 renderTrendsChart(trends);
             }
         } catch (error) {

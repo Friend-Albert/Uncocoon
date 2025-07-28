@@ -7,6 +7,7 @@ data/dedup.db
 data/important.db
 *.db
 lancedb_db/
+/data/*.pkl
 
 # Logs
 logs/
