@@ -110,7 +110,7 @@ class TestTrendAnalyzer(unittest.TestCase):
         self.assertIsInstance(self.analyzer.llm_processor, MagicMock)
         self.assertIsInstance(self.analyzer.db, MagicMock)
         self.assertEqual(self.analyzer.entity_buffer, [])
-        self.assertEqual(self.analyzer.unmatched_buffer, [])
+        self.assertEqual(self.analyzer.unmatched_buffer, {})
 
     def test_add_entity_and_batch_processing(self):
         # 测试 add_entity 是否正确添加实体到缓冲区
@@ -121,8 +121,11 @@ class TestTrendAnalyzer(unittest.TestCase):
         # 填充缓冲区直到触发批处理
         # 减去已经添加的1个实体
         entities_to_add = BATCH_SIZE - 1
+        # 为了让测试稳定，我们使用 MOCK_ENTITY_EMBEDDINGS 中存在的实体
+        mock_entities = list(MOCK_ENTITY_EMBEDDINGS.keys())
         for i in range(entities_to_add):
-            self.analyzer.add_entity(f"测试实体{i + 2}")
+            # 循环使用 mock 实体以避免超出范围
+            self.analyzer.add_entity(mock_entities[i % len(mock_entities)])
 
         # 验证 _process_batch 是否被调用 (通过检查 mock_llm_processor.get_embeddings)
         # 并且 entity_buffer 是否被清空
@@ -209,40 +212,47 @@ class TestTrendAnalyzer(unittest.TestCase):
 
     def test_flush_unmatched_buffer(self):
         # 测试孤儿实体缓冲区写入文件
-        self.analyzer.unmatched_buffer.extend(["孤儿1", "孤儿2", "孤儿3"])
+        # 使用字典赋值来代替 extend
+        self.analyzer.unmatched_buffer["孤儿1"] = MOCK_ENTITY_EMBEDDINGS["未知实体A"]
+        self.analyzer.unmatched_buffer["孤儿2"] = MOCK_ENTITY_EMBEDDINGS["未知实体B"]
         self.analyzer._flush_unmatched_buffer()
 
         self.assertEqual(len(self.analyzer.unmatched_buffer), 0)  # 缓冲区应该被清空
-        self.assertTrue(os.path.exists(UNMATCHED_ENTITIES_PATH))  # 文件应该存在
+        self.assertTrue(self._original_os_path_exists(UNMATCHED_ENTITIES_PATH))
 
-        with open(UNMATCHED_ENTITIES_PATH, "r", encoding="utf-8") as f:
-            content = f.read()
+        # 验证 pickle 文件内容
+        with open(UNMATCHED_ENTITIES_PATH, "rb") as f:
+            content = pickle.load(f)
             self.assertIn("孤儿1", content)
             self.assertIn("孤儿2", content)
-            self.assertIn("孤儿3", content)
+            self.assertEqual(len(content), 2)
 
     def test_shutdown(self):
         # 测试 shutdown 方法
         self.analyzer.add_entity("GPT-4")  # 留下一个实体在缓冲区
-        self.analyzer.unmatched_buffer.append("孤儿实体X")  # 留下一个孤儿实体
+        # 使用字典赋值来代替 append
+        self.analyzer.unmatched_buffer["孤儿实体X"] = MOCK_ENTITY_EMBEDDINGS[
+            "未知实体A"
+        ]
 
         self.analyzer.shutdown()
 
         # 验证实体缓冲区是否被处理并清空
         self.assertEqual(len(self.analyzer.entity_buffer), 0)
         # 验证 LLMProcessor.get_embeddings 是否被调用
-        # (因为 add_entity 触发了 _process_batch)
         self.mock_llm_processor.get_embeddings.assert_called_once()
         # 验证数据库调用 (因为 GPT-4 匹配成功)
-        # GPT-4 匹配到人工智能与算法，所以调用一次
         self.mock_db.increment_trend_score.assert_called_once()
 
         # 验证孤儿实体缓冲区是否被处理并清空
         self.assertEqual(len(self.analyzer.unmatched_buffer), 0)
-        self.assertTrue(os.path.exists(UNMATCHED_ENTITIES_PATH))  # 文件应该存在
-        with open(UNMATCHED_ENTITIES_PATH, "r", encoding="utf-8") as f:
-            content = f.read()
+        self.assertTrue(self._original_os_path_exists(UNMATCHED_ENTITIES_PATH))
+
+        # 验证 pickle 文件内容
+        with open(UNMATCHED_ENTITIES_PATH, "rb") as f:
+            content = pickle.load(f)
             self.assertIn("孤儿实体X", content)
+            self.assertEqual(len(content), 1)
 
 
 if __name__ == "__main__":

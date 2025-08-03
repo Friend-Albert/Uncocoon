@@ -477,6 +477,54 @@ class Database:
             logger.error(f"获取行业趋势分数时出错: {e}")
             return []
 
+    def get_coldest_trends(self, limit: int) -> List[str]:
+        """
+        获取分数最低的趋势（“最冷”的趋势）。
+
+        Args:
+            limit (int): 要获取的趋势数量。
+
+        Returns:
+            List[str]: 分数最低的趋势名称列表。
+        """
+        sql = "SELECT industry_name FROM trend_scores ORDER BY score ASC LIMIT ?"
+        try:
+            cursor = self.conn.execute(sql, (limit,))
+            # fetchall() 返回的是元组列表，例如 [('AI',), ('VR',)]
+            # 我们需要提取每个元组的第一个元素
+            coldest_trends = [row[0] for row in cursor.fetchall()]
+            return coldest_trends
+        except sqlite3.Error as e:
+            logger.error(f"获取最冷趋势时出错: {e}")
+            return []
+
+    def delete_trend(self, industry_name: str) -> bool:
+        """
+        根据名称删除一个趋势。
+
+        Args:
+            industry_name (str): 要删除的行业名称。
+
+        Returns:
+            bool: 如果成功删除则返回 True，否则返回 False。
+        """
+        sql = "DELETE FROM trend_scores WHERE industry_name = ?"
+        try:
+            with self.conn:
+                cursor = self.conn.execute(sql, (industry_name,))
+                # rowcount 会告诉我们有多少行被删除了
+                if cursor.rowcount > 0:
+                    logger.info(f"已成功从数据库中删除趋势: {industry_name}")
+                    return True
+                else:
+                    logger.warning(
+                        f"尝试删除趋势 '{industry_name}'，但数据库中未找到。"
+                    )
+                    return False
+        except sqlite3.Error as e:
+            logger.error(f"删除趋势 '{industry_name}' 时出错: {e}")
+            return False
+
     def close(self):
         if self.conn:
             self.conn.close()

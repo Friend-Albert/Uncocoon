@@ -21,9 +21,7 @@ UNMATCHED_FLUSH_SIZE = 10
 # 定义文件路径
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 EMBEDDINGS_PATH = os.path.join(BASE_DIR, "..", "data", "industry_embeddings.pkl")
-UNMATCHED_ENTITIES_PATH = os.path.join(
-    BASE_DIR, "..", "data", "unmatched_entities.json"
-)
+UNMATCHED_ENTITIES_PATH = os.path.join(BASE_DIR, "..", "data", "orphan_embeddings.pkl")
 
 
 class TrendAnalyzer:
@@ -48,7 +46,7 @@ class TrendAnalyzer:
 
         # 核心缓冲区
         self.entity_buffer: List[str] = []
-        self.unmatched_buffer: List[str] = []
+        self.unmatched_buffer: Dict[str, np.ndarray] = {}
 
         logger.info(
             f"趋势分析器初始化完成。已加载 {len(self.industry_embeddings)} 个行业基准。"
@@ -65,6 +63,22 @@ class TrendAnalyzer:
         except Exception as e:
             logger.error(f"加载行业嵌入基准文件时出错: {e}")
             raise
+
+    def save_industry_vectors(self, industry_vectors: Dict[str, np.ndarray]):
+        """
+        将更新后的行业向量字典保存到 pickle 文件。
+
+        Args:
+            industry_vectors (Dict[str, np.ndarray]): 最新的行业向量字典。
+        """
+        try:
+            with open(EMBEDDINGS_PATH, "wb") as f:
+                pickle.dump(industry_vectors, f)
+            logger.info(
+                f"已成功将 {len(industry_vectors)} 个行业向量保存到 {EMBEDDINGS_PATH}"
+            )
+        except IOError as e:
+            logger.error(f"保存行业向量文件时出错: {e}")
 
     def add_entity(self, entity_text: str):
         """
@@ -104,12 +118,12 @@ class TrendAnalyzer:
 
                 if entity_norm == 0:
                     # 如果实体向量为零，则无法计算相似度，视为孤儿实体
-                    self.unmatched_buffer.append(entity_text)
+                    self.unmatched_buffer[entity_text] = np.array(entity_embedding)
                     continue
 
                 industry_items = self.industry_embeddings.items()
-                for industry_name, industry_embedding in industry_items:
-                    industry_vec = np.array(industry_embedding)
+                for industry_name, industry_embedding_val in industry_items:
+                    industry_vec = np.array(industry_embedding_val)
                     industry_norm = np.linalg.norm(industry_vec)
 
                     if industry_norm == 0:
@@ -146,7 +160,7 @@ class TrendAnalyzer:
                     logger.debug(
                         f"实体 '{entity_text}' 未能匹配任何行业，存入孤儿缓冲区。"
                     )
-                    self.unmatched_buffer.append(entity_text)
+                    self.unmatched_buffer[entity_text] = np.array(entity_embedding)
 
             # 统计并记录均值和方差
             if first_match_scores and third_match_scores:
@@ -182,8 +196,8 @@ class TrendAnalyzer:
 
         matched_industries: List[Tuple[str, float]] = []
 
-        for industry_name, industry_embedding in self.industry_embeddings.items():
-            industry_vec = np.array(industry_embedding)
+        for industry_name, industry_embedding_val in self.industry_embeddings.items():
+            industry_vec = np.array(industry_embedding_val)
             industry_norm = np.linalg.norm(industry_vec)
 
             if industry_norm == 0:
@@ -200,21 +214,37 @@ class TrendAnalyzer:
         return matched_industries
 
     def _flush_unmatched_buffer(self):
-        """将孤儿实体缓冲区的内容写入文件。"""
+        """将孤儿实体缓冲区的内容合并到二进制文件中。"""
         if not self.unmatched_buffer:
             return
 
         logger.info(
-            f"孤儿实体缓冲区已满 ({len(self.unmatched_buffer)}个)，开始写入文件..."
+            f"孤儿实体缓冲区已满 ({len(self.unmatched_buffer)}个)，"
+            f"开始写入二进制文件..."
         )
+
+        # 1. 读取现有数据（如果文件存在）
         try:
-            # 以追加模式写入，避免覆盖旧数据
-            with open(UNMATCHED_ENTITIES_PATH, "a", encoding="utf-8") as f:
-                for entity in self.unmatched_buffer:
-                    f.write(entity + "\n")
+            if os.path.exists(UNMATCHED_ENTITIES_PATH):
+                with open(UNMATCHED_ENTITIES_PATH, "rb") as f:
+                    existing_data = pickle.load(f)
+            else:
+                existing_data = {}
+        except (IOError, pickle.UnpicklingError) as e:
+            logger.warning(f"读取孤儿实体文件失败，将创建一个新文件: {e}")
+            existing_data = {}
+
+        # 2. 合并新数据
+        existing_data.update(self.unmatched_buffer)
+
+        # 3. 写回完整数据
+        try:
+            with open(UNMATCHED_ENTITIES_PATH, "wb") as f:
+                pickle.dump(existing_data, f)
             logger.info(
-                f"成功将 {len(self.unmatched_buffer)} 个孤儿实体写入到 "
-                f"{UNMATCHED_ENTITIES_PATH}"
+                f"成功将 {len(self.unmatched_buffer)} 个新孤儿实体写入到 "
+                f"{UNMATCHED_ENTITIES_PATH}。文件现在总共包含 "
+                f"{len(existing_data)} 个实体。"
             )
         except IOError as e:
             logger.error(f"写入孤儿实体文件时发生IO错误: {e}")

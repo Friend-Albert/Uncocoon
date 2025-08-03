@@ -57,6 +57,12 @@ class LLMProcessor:
             "stage3_refinement_prompt.txt"
         )
 
+        # 新增：加载孤儿实体聚类分析提示
+        self.prompt_cluster_naming = self._load_prompt("prompt_cluster_naming.txt")
+        self.prompt_cluster_interpretation = self._load_prompt(
+            "prompt_cluster_interpretation.txt"
+        )
+
         # 设置文本模型客户端
         config_manager = get_config_manager()
         text_model_config = config_manager.get("text_model", {})
@@ -349,3 +355,95 @@ class LLMProcessor:
     def reset_stat(self):
         self.total_usage = {"prompt_tokens": 0, "completion_tokens": 0}
         self.article_stats = {"ignore": 0, "low": 0, "medium": 0, "high": 0}
+
+    def get_trend_analysis_for_cluster(
+        self, cluster_entities: List[str]
+    ) -> Optional[Dict[str, Any]]:
+        """
+        对一个孤儿实体簇执行两步分析：命名和解读。
+
+        Args:
+            cluster_entities: 构成簇的实体名称列表。
+
+        Returns:
+            一个包含分析结果的字典，或在失败时返回None。
+        """
+        if not cluster_entities:
+            return None
+
+        logger.info(f"开始为包含 {len(cluster_entities)} 个实体的簇进行AI分析...")
+
+        # --- 阶段一: 命名 ---
+        try:
+            logger.debug("趋势分析阶段一：命名...")
+            # 为了节约token，只使用部分实体进行命名
+            entities_for_naming = cluster_entities[:15]
+            naming_prompt = json.dumps(entities_for_naming, ensure_ascii=False)
+
+            response_naming = self.client.chat.completions.create(
+                model=self.model_name,
+                messages=[
+                    {"role": "system", "content": self.prompt_cluster_naming},
+                    {"role": "user", "content": naming_prompt},
+                ],
+                response_format={"type": "json_object"},
+                temperature=0.1,
+            )
+            naming_result = json.loads(response_naming.choices[0].message.content)
+            proposed_name = naming_result.get("proposed_name")
+
+            if not proposed_name:
+                logger.error("AI未能为簇生成有效名称。")
+                return None
+
+            logger.info(f"成功为簇命名: '{proposed_name}'")
+
+        except Exception as e:
+            logger.error(f"趋势命名阶段失败: {e}", exc_info=True)
+            return None
+
+        # --- 阶段二: 解读 ---
+        try:
+            logger.debug("趋势分析阶段二：解读...")
+            interpretation_input = {
+                "trend_name": proposed_name,
+                "core_entities": cluster_entities,  # 使用全部实体以提供完整上下文
+            }
+            interpretation_prompt = json.dumps(
+                interpretation_input, ensure_ascii=False, indent=2
+            )
+
+            response_interpretation = self.client.chat.completions.create(
+                model=self.model_name,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": self.prompt_cluster_interpretation,
+                    },
+                    {"role": "user", "content": interpretation_prompt},
+                ],
+                response_format={"type": "json_object"},
+                temperature=0.6,
+            )
+            interpretation_result = json.loads(
+                response_interpretation.choices[0].message.content
+            )
+            insight_summary = interpretation_result.get("insight_summary")
+
+            if not insight_summary:
+                logger.error("AI未能为趋势生成有效解读。")
+                return None
+
+            logger.info("成功为趋势生成解读摘要。")
+
+        except Exception as e:
+            logger.error(f"趋势解读阶段失败: {e}", exc_info=True)
+            return None
+
+        # --- 整合并返回最终结果 ---
+        final_analysis = {
+            "proposed_name": proposed_name,
+            "insight_summary": insight_summary,
+            "core_entities": cluster_entities,
+        }
+        return final_analysis
