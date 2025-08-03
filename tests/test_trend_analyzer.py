@@ -122,7 +122,7 @@ class TestTrendAnalyzer(unittest.TestCase):
         # 减去已经添加的1个实体
         entities_to_add = BATCH_SIZE - 1
         for i in range(entities_to_add):
-            self.analyzer.add_entity(f"测试实体{i+2}")
+            self.analyzer.add_entity(f"测试实体{i + 2}")
 
         # 验证 _process_batch 是否被调用 (通过检查 mock_llm_processor.get_embeddings)
         # 并且 entity_buffer 是否被清空

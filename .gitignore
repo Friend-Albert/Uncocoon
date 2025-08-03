@@ -33,3 +33,4 @@ evaluation/
 
 # Config files
 config/config.yaml
+config/nginx.conf

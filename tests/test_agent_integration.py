@@ -47,7 +47,6 @@ class TestAgentIntegration(unittest.TestCase):
                         spec=VectorStore, db_path="/tmp/test_lancedb"
                     ),
                 ),
-                patch("uncocoon.core.HybridRetriever"),  # 修正：在core模块中patch
                 patch("uncocoon.notifier.Notifier"),
                 patch("uncocoon.core.TrendAnalyzer"),
             ):

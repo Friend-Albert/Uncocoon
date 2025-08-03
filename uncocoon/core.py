@@ -9,8 +9,6 @@ from uncocoon.deduplication_db import DeduplicationDB
 from uncocoon.llm_processor import LLMConnectionError, LLMProcessor
 from uncocoon.logger_config import logger
 from uncocoon.notifier import Notifier
-from uncocoon.reporting import Reporting
-from uncocoon.retriever import HybridRetriever
 from uncocoon.trend_analyzer import TrendAnalyzer  # 导入 TrendAnalyzer
 from uncocoon.vector_store import VectorStore  # 重新添加导入
 
@@ -49,12 +47,6 @@ class SmartBriefCore:
 
         # 首先实例化VectorStore，它负责连接和创建表
         self.vector_store = VectorStore()
-
-        # 然后将VectorStore中已经准备好的table对象注入到HybridRetriever
-        self.retriever = HybridRetriever(table=self.vector_store.table)
-
-        # 实例化报告模块，并注入依赖
-        self.reporting = Reporting(self.db, self.retriever, self.processor)
 
         self.notifier = Notifier()
         self.cost_estimator = CostEstimator()
@@ -239,24 +231,6 @@ class SmartBriefCore:
         logger.info(f"--- [任务开始] 删除 {retention_days} 天前的旧去重链接 ---")
         self.dedup_db.delete_old_links(retention_days)
         logger.info("--- [任务结束] ---")
-
-    def generate_report_for_topic(self, topic: str):
-        """
-        根据给定主题生成报告，这是API的直接入口点。
-        """
-        logger.info(f"--- [API任务开始] 为主题 '{topic}' 生成报告 ---")
-        try:
-            # The core logic is now delegated to the reporting module
-            report_content = self.reporting.generate_topic_report(topic)
-            if report_content:
-                logger.info(f"成功为主题 '{topic}' 生成并存储报告。")
-                # We can add notifications here later
-            else:
-                logger.error(f"为主题 '{topic}' 生成报告失败。")
-        except Exception as e:
-            logger.error(f"生成报告任务发生严重错误: {e}", exc_info=True)
-        finally:
-            logger.info(f"--- [API任务结束] 为主题 '{topic}' 的报告生成 ---")
 
     def apply_trend_decay_task(self):
         """对所有行业的趋势分数应用时间衰减。"""

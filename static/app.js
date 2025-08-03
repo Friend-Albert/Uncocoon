@@ -20,6 +20,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const API_BASE_URL = '/api/v1';
 
+    const TRENDS_DEFAULT_LIMIT = 10;
+
     // --- Theme Management ---
     const applyTheme = (theme) => {
         document.body.classList.remove('light-theme', 'dark-theme');
@@ -96,7 +98,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             // Avoid re-fetching if we just want to re-render with a new theme
             if (!forceRerender || !trendsChart) {
-                 const response = await fetch(`${API_BASE_URL}/trends?sort_by=score&limit=10`);
+                 const response = await fetch(`${API_BASE_URL}/trends?sort_by=score&limit=${TRENDS_DEFAULT_LIMIT}`);
                 if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
                 const trends = await response.json();
                 renderTrendsChart(trends);
@@ -121,35 +123,50 @@ document.addEventListener('DOMContentLoaded', () => {
         loadStatus.style.display = message ? 'block' : 'none';
     };
 
-    const fetchBriefings = async () => {
+    const fetchAndCacheBriefings = async () => {
         if(briefingsList) briefingsList.innerHTML = '<div class="skeleton-loader"></div>';
         if(latestBriefingSection) latestBriefingSection.innerHTML = '<div class="skeleton-loader"></div>';
         showBriefingStatus('', '');
         if(paginationControls) paginationControls.style.display = 'none';
 
         try {
-            const sortBy = sortSelect.value;
-            const order = 'desc';
-            const response = await fetch(`${API_BASE_URL}/briefings?sort_by=${sortBy}&order=${order}`);
+            const response = await fetch(`${API_BASE_URL}/briefings?sort_by=generation_date&order=desc`);
             if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-            allBriefings = await response.json();
-
-            renderLatestBriefing();
-
-            historicalBriefings = allBriefings.slice(1);
-            currentPage = 0;
-            
-            if (historicalBriefings.length > 0) {
-               renderHistoricalBriefing();
-            } else {
-               if(briefingsList) briefingsList.innerHTML = '';
-               showBriefingStatus('暂无历史简报。', 'success');
-            }
+            allBriefings = await response.json(); // 获取数据并存入缓存
+            renderBriefings(); // 首次渲染
         } catch (error) {
             console.error('获取简报失败:', error);
-            showBriefingStatus('无法加载历史简报，请稍后重试。', 'error');
+            showBriefingStatus('无法加载简报，请稍后重试。', 'error');
             if(briefingsList) briefingsList.innerHTML = '';
             if(latestBriefingSection) latestBriefingSection.innerHTML = '';
+        }
+    };
+
+    const renderBriefings = () => {
+        // 始终渲染“最新洞察”模块，确保页面结构稳定
+        renderLatestBriefing();
+
+        const sortBy = sortSelect.value;
+
+        if (sortBy === 'importance_score') {
+            // --- 重要性排序视图 ---
+            // 将所有简报（包括最新的）都放入历史列表进行排序
+            historicalBriefings = [...allBriefings]; 
+            historicalBriefings.sort((a, b) => b.importance_score - a.importance_score);
+        } else {
+            // --- 最新发布排序视图 (默认) ---
+            // 历史列表不包含最新一条，以避免与“最新洞察”模块重复
+            historicalBriefings = allBriefings.slice(1);
+        }
+
+        currentPage = 0;
+        
+        if (historicalBriefings.length > 0) {
+           renderHistoricalBriefing();
+        } else {
+           if(briefingsList) briefingsList.innerHTML = '';
+           const statusMsg = sortBy === 'importance_score' ? '暂无任何简报。' : '暂无历史简报。';
+           showBriefingStatus(statusMsg, 'success');
         }
     };
 
@@ -230,7 +247,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // --- Event Listeners ---
     if(themeSwitcher) themeSwitcher.addEventListener('click', toggleTheme);
-    if(sortSelect) sortSelect.addEventListener('change', fetchBriefings);
+    if(sortSelect) sortSelect.addEventListener('change', renderBriefings); // 当排序变化时，只重新渲染
     if(prevButton) prevButton.addEventListener('click', () => {
         if (currentPage > 0) {
             currentPage--;
@@ -247,5 +264,5 @@ document.addEventListener('DOMContentLoaded', () => {
     // --- Initial Load ---
     loadTheme();
     fetchAndRenderTrends();
-    fetchBriefings();
+    fetchAndCacheBriefings(); // 页面加载时，获取并缓存数据
 });

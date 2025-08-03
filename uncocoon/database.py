@@ -467,7 +467,12 @@ class Database:
         )
         try:
             cursor = self.conn.execute(sql, (limit,))
-            return [dict(row) for row in cursor.fetchall()]
+            trends = []
+            for row in cursor.fetchall():
+                trend = dict(row)
+                trend["score"] = round(trend["score"])
+                trends.append(trend)
+            return trends
         except sqlite3.Error as e:
             logger.error(f"获取行业趋势分数时出错: {e}")
             return []
