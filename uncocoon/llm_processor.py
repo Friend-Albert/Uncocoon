@@ -29,6 +29,19 @@ class LLMProcessor:
         """
         初始化 LLMProcessor 实例。
         """
+        # --- 修复 newspaper3k 的临时目录问题 ---
+        newspaper_cache_dir = "/tmp/.newspaper_scraper/"
+        if not os.path.exists(newspaper_cache_dir):
+            try:
+                os.makedirs(newspaper_cache_dir, exist_ok=True)
+                logger.info(
+                    f"已成功创建 newspaper3k 所需的临时目录: {newspaper_cache_dir}"
+                )
+            except OSError as e:
+                logger.warning(
+                    f"创建 newspaper3k 临时目录 {newspaper_cache_dir} 失败: {e}"
+                )
+
         # 配置 newspaper
         self.newspaper_config = Config()
         self.newspaper_config.request_timeout = 10
@@ -61,6 +74,11 @@ class LLMProcessor:
         self.prompt_cluster_naming = self._load_prompt("prompt_cluster_naming.txt")
         self.prompt_cluster_interpretation = self._load_prompt(
             "prompt_cluster_interpretation.txt"
+        )
+
+        # 新增：加载聚类连贯性检查提示
+        self.prompt_cluster_coherence_check = self._load_prompt(
+            "prompt_cluster_coherence_check.txt"
         )
 
         # 设置文本模型客户端
@@ -377,7 +395,7 @@ class LLMProcessor:
         try:
             logger.debug("趋势分析阶段一：命名...")
             # 为了节约token，只使用部分实体进行命名
-            entities_for_naming = cluster_entities[:15]
+            entities_for_naming = cluster_entities
             naming_prompt = json.dumps(entities_for_naming, ensure_ascii=False)
 
             response_naming = self.client.chat.completions.create(
@@ -388,6 +406,7 @@ class LLMProcessor:
                 ],
                 response_format={"type": "json_object"},
                 temperature=0.1,
+                timeout=1800,
             )
             naming_result = json.loads(response_naming.choices[0].message.content)
             proposed_name = naming_result.get("proposed_name")
@@ -423,7 +442,8 @@ class LLMProcessor:
                     {"role": "user", "content": interpretation_prompt},
                 ],
                 response_format={"type": "json_object"},
-                temperature=0.6,
+                temperature=0.5,
+                timeout=1800,
             )
             interpretation_result = json.loads(
                 response_interpretation.choices[0].message.content
@@ -447,3 +467,43 @@ class LLMProcessor:
             "core_entities": cluster_entities,
         }
         return final_analysis
+
+    def is_cluster_coherent(self, cluster_entities: List[str]) -> Tuple[bool, str]:
+        """
+        使用LLM预审一个实体簇，判断其是否在语义上连贯。
+
+        Args:
+            cluster_entities: 构成簇的实体名称列表。
+
+        Returns:
+            一个元组 (is_coherent, reason)。
+            is_coherent为布尔值，reason为LLM给出的判断理由。
+        """
+        if not cluster_entities:
+            return False, "实体列表为空。"
+
+        try:
+            entities_for_check = cluster_entities
+            prompt = json.dumps(entities_for_check, ensure_ascii=False)
+
+            response = self.client.chat.completions.create(
+                model=self.model_name,
+                messages=[
+                    {"role": "system", "content": self.prompt_cluster_coherence_check},
+                    {"role": "user", "content": prompt},
+                ],
+                response_format={"type": "json_object"},
+                temperature=0.0,  # 使用低温确保判断的稳定性
+                timeout=1800,
+            )
+
+            result = json.loads(response.choices[0].message.content)
+            is_coherent = result.get("is_coherent", False)
+            reason = result.get("reason", "未能获取判断理由。")
+
+            return is_coherent, reason
+
+        except Exception as e:
+            logger.error(f"检查簇的连贯性时失败: {e}", exc_info=True)
+            # 默认返回不连贯，避免下游处理无效簇
+            return False, f"检查过程中发生异常: {e}"

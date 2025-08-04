@@ -1,6 +1,11 @@
 # smartbrief/core.py
 
+import os
+import pickle
 from datetime import datetime
+
+import numpy as np
+from sklearn.cluster import DBSCAN
 
 from uncocoon.config import get_config_manager
 from uncocoon.data_fetcher import DataFetcher
@@ -11,6 +16,15 @@ from uncocoon.logger_config import logger
 from uncocoon.notifier import Notifier
 from uncocoon.trend_analyzer import TrendAnalyzer  # 导入 TrendAnalyzer
 from uncocoon.vector_store import VectorStore  # 重新添加导入
+
+# --- 孤儿实体聚类任务的常量 ---
+UNMATCHED_ENTITIES_PATH = os.path.join(
+    os.path.dirname(__file__), "..", "data", "orphan_embeddings.pkl"
+)
+MIN_ENTITIES_FOR_CLUSTERING = 100  # 触发聚类的最小实体数
+MIN_CLUSTER_SIZE = 10  # 形成一个有效趋势簇的最小实体数
+DBSCAN_EPS = 0.15  # DBSCAN 的邻域半径参数，需要调优
+TREND_SIMILARITY_THRESHOLD = 0.9  # 新旧趋势去重时的余弦相似度阈值
 
 
 class CostEstimator:
@@ -237,3 +251,210 @@ class SmartBriefCore:
         decay_factor = self.config_manager.get("trends", {}).get("decay_factor", 0.75)
         logger.info(f"--- 应用趋势时间衰减 (因子: {decay_factor}) ---")
         self.db.apply_time_decay(decay_factor)
+
+    def run_orphan_clustering_task(self):
+        """定期的、独立的孤儿实体聚类任务。"""
+        logger.info("--- [任务开始] 检查孤儿实体以发现新趋势 ---")
+
+        # 1. 检查孤儿实体文件是否存在
+        if not os.path.exists(UNMATCHED_ENTITIES_PATH):
+            logger.info("孤儿实体文件不存在，跳过本次任务。")
+            return
+
+        # 2. 加载孤儿实体数据
+        try:
+            with open(UNMATCHED_ENTITIES_PATH, "rb") as f:
+                orphan_data = pickle.load(f)
+        except (IOError, pickle.UnpicklingError) as e:
+            logger.error(f"加载孤儿实体文件失败: {e}")
+            return
+
+        # 3. 检查实体数量是否达到阈值
+        if len(orphan_data) < MIN_ENTITIES_FOR_CLUSTERING:
+            logger.info(
+                f"孤儿实体数量 ({len(orphan_data)}) 未达到聚类阈值 "
+                f"({MIN_ENTITIES_FOR_CLUSTERING})，跳过。"
+            )
+            return
+
+        logger.info(
+            f"孤儿实体数量达到阈值，开始执行聚类分析 ({len(orphan_data)} 个实体)。"
+        )
+        entities = list(orphan_data.keys())
+        vectors = np.array(list(orphan_data.values()))
+
+        # 用于存储本次运行中未被聚类的噪声点
+        remaining_data = {}
+
+        # 4. 执行DBSCAN聚类
+        try:
+            clustering = DBSCAN(eps=DBSCAN_EPS, min_samples=MIN_CLUSTER_SIZE).fit(
+                vectors
+            )
+            labels = clustering.labels_
+
+            # --- 核心逻辑修改：识别噪声点并准备更新数据 ---
+            noise_indices = np.where(labels == -1)[0]
+            for i in noise_indices:
+                remaining_data[entities[i]] = vectors[i]
+
+            logger.info(f"{len(noise_indices)} 个实体被识别为噪声，将保留供下次使用。")
+
+            unique_labels = set(labels) - {-1}  # 移除噪声点
+
+            if not unique_labels:
+                logger.info("聚类完成，但未能形成任何有效的新趋势簇。")
+                self._update_orphan_file(remaining_data)  # 更新文件
+                return
+
+            logger.info(f"聚类完成，发现了 {len(unique_labels)} 个潜在的新趋势簇。")
+
+            # 5. 加载现有的主趋势向量
+            industry_vectors = self.trend_analyzer.industry_vectors
+            if industry_vectors is None:
+                logger.error("无法从 TrendAnalyzer 获取行业向量，任务中止。")
+                # 即使中止，也要保留噪声点
+                self._update_orphan_file(remaining_data)
+                return
+
+            new_trends_added = 0
+            for label in unique_labels:
+                cluster_indices = [
+                    i
+                    for i, current_label in enumerate(labels)
+                    if current_label == label
+                ]
+                cluster_entities = [entities[i] for i in cluster_indices]
+
+                # --- LLM预审，判断簇是否连贯 ---
+                is_coherent, reason = self.processor.is_cluster_coherent(
+                    cluster_entities
+                )
+                if not is_coherent:
+                    logger.info(
+                        f"    > 簇 {label} 未通过连贯性预审，已跳过。原因: {reason}"
+                    )
+                    # 注意：即使跳过，这些实体也算被“处理”过了，不会放回 remaining_data
+                    continue
+
+                logger.info(f"    > 簇 {label} 通过连贯性预审。原因: {reason}")
+                logger.info(
+                    f"  - 正在为簇 {label} (包含 {len(cluster_entities)} 个实体) "
+                    f"进行AI分析..."
+                )
+                analysis_result = self.processor.get_trend_analysis_for_cluster(
+                    cluster_entities
+                )
+
+                if not analysis_result or not analysis_result.get("proposed_name"):
+                    logger.warning(
+                        f"    > AI分析失败或未返回有效名称，跳过簇 {label}。"
+                    )
+                    continue
+
+                new_trend_name = analysis_result["proposed_name"]
+
+                # --- 核心逻辑修改：为新的趋势概念生成专属的嵌入向量 ---
+                logger.debug(f"为新趋势 '{new_trend_name}' 生成专属嵌入向量...")
+                trend_description = (
+                    f"{analysis_result['proposed_name']}: "
+                    f"{analysis_result['insight_summary']}"
+                )
+                new_vector = self.processor.get_embedding(trend_description)
+
+                if new_vector is None:
+                    logger.error(
+                        f"未能为新趋势 '{new_trend_name}' 生成嵌入向量，跳过。"
+                    )
+                    continue
+
+                new_vector_np = np.array(new_vector, dtype=np.float32)
+
+                # --- 语义去重：检查新趋势是否与现有趋势在语义上重复 ---
+                is_semantically_duplicate = False
+                for existing_name, existing_vector_np in industry_vectors.items():
+                    # 计算余弦相似度
+                    similarity = np.dot(new_vector_np, existing_vector_np) / (
+                        np.linalg.norm(new_vector_np)
+                        * np.linalg.norm(existing_vector_np)
+                    )
+                    if similarity > TREND_SIMILARITY_THRESHOLD:
+                        logger.info(
+                            f" 新趋势 '{new_trend_name}' 与现有趋势 '{existing_name}' "
+                            f"高度相似 (相似度: {similarity:.4f})，已跳过。"
+                        )
+                        is_semantically_duplicate = True
+                        break  # 找到一个重复的就足够了
+
+                if is_semantically_duplicate:
+                    continue
+
+                # 更新内存中的主趋势字典
+                industry_vectors[new_trend_name] = new_vector_np
+                new_trends_added += 1
+                logger.info(f"    > 成功发现并添加新趋势: '{new_trend_name}'")
+
+            if new_trends_added == 0:
+                logger.info("所有潜在趋势均已存在或分析失败，未添加新趋势。")
+                self._update_orphan_file(remaining_data)
+                return
+
+            # 6. 检查是否需要驱逐旧趋势
+            trends_config = self.config_manager.get("trends", {})
+            max_trends = trends_config.get("max_total_trends", 100)
+            current_trend_count = len(industry_vectors)
+
+            if current_trend_count > max_trends:
+                num_to_evict = current_trend_count - max_trends
+                logger.info(
+                    f"趋势总数 ({current_trend_count}) 已超过上限 ({max_trends})，"
+                    f"开始驱逐 {num_to_evict} 个最冷趋势。"
+                )
+
+                coldest_trends = self.db.get_coldest_trends(limit=num_to_evict)
+                if not coldest_trends:
+                    logger.warning("需要驱逐趋势，但无法从数据库获取最冷趋势列表。")
+                else:
+                    for trend_name in coldest_trends:
+                        if trend_name in industry_vectors:
+                            del industry_vectors[trend_name]
+                            self.db.delete_trend(trend_name)
+                            logger.info(f"已驱逐趋势: {trend_name}")
+                        else:
+                            logger.warning(
+                                f"尝试驱逐趋势 '{trend_name}'，但在向量字典中未找到，"
+                                f"可能已被删除。"
+                            )
+
+            # 7. 持久化更新后的主趋势向量文件
+            self.trend_analyzer.save_industry_vectors(industry_vectors)
+            logger.info("已将更新后的主趋势向量保存到文件。")
+
+        except Exception as e:
+            logger.error(f"执行孤儿实体聚类任务时发生未知错误: {e}", exc_info=True)
+        finally:
+            # 8. 清理或更新孤儿实体文件
+            self._update_orphan_file(remaining_data)
+            logger.info("--- [任务结束] ---")
+
+    def _update_orphan_file(self, remaining_data: dict):
+        """用剩余的噪声点数据覆盖孤儿实体文件。"""
+        if not remaining_data:
+            # 如果没有剩余的噪声点，说明所有实体都参与了成簇，可以安全删除旧文件
+            if os.path.exists(UNMATCHED_ENTITIES_PATH):
+                try:
+                    os.remove(UNMATCHED_ENTITIES_PATH)
+                    logger.info("所有孤儿实体均已成簇，已清理孤儿文件。")
+                except OSError as e:
+                    logger.error(f"清理已成簇的孤儿文件时出错: {e}")
+            return
+
+        try:
+            # 将剩余的噪声点写回文件，供下次使用
+            with open(UNMATCHED_ENTITIES_PATH, "wb") as f:
+                pickle.dump(remaining_data, f)
+            logger.info(
+                f"已将 {len(remaining_data)} 个噪声实体保存回孤儿文件，供下次聚类。"
+            )
+        except IOError as e:
+            logger.error(f"更新孤儿实体文件时出错: {e}")

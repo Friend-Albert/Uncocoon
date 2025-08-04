@@ -14,14 +14,14 @@ from uncocoon.logger_config import logger
 # 批处理大小：当待处理实体达到此数量时，触发一次统一计算
 BATCH_SIZE = 30
 # 相似度阈值：实体与行业的余弦相似度得分高于此值才被视为有效匹配
-SIMILARITY_THRESHOLD = 0.7
+SIMILARITY_THRESHOLD = 0.75
 # 孤儿实体缓冲区大小：当未匹配实体达到此数量时，触发一次文件写入
 UNMATCHED_FLUSH_SIZE = 10
 
 # 定义文件路径
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 EMBEDDINGS_PATH = os.path.join(BASE_DIR, "..", "data", "industry_embeddings.pkl")
-UNMATCHED_ENTITIES_PATH = os.path.join(BASE_DIR, "..", "data", "orphan_embeddings.pkl")
+UNMATCHED_ENTITIES_PATH = os.path.join(BASE_DIR, "..", "data", "unmatched_entities.pkl")
 
 
 class TrendAnalyzer:
@@ -94,8 +94,8 @@ class TrendAnalyzer:
         """
         对缓冲区中的实体进行批处理。
         1. 为所有实体获取嵌入向量。
-        2. 对每个实体，计算与所有行业的相似度。
-        3. 根据阈值进行匹配、计分或存入孤儿缓冲区。
+        2. 对每个实体，找到所有匹配的行业并更新分数。
+        3. 将不匹配的实体存入孤儿缓冲区。
         4. 清空实体缓冲区。
         """
         if not self.entity_buffer:
@@ -106,68 +106,19 @@ class TrendAnalyzer:
             entity_embeddings = self.llm_processor.get_embeddings(self.entity_buffer)
 
             # 步骤2 & 3: 匹配与计分
-            first_match_scores = []
-            third_match_scores = []
-
             entity_pairs = zip(self.entity_buffer, entity_embeddings)
             for entity_text, entity_embedding in entity_pairs:
-                # 获取所有行业与实体的相似度，并排序
-                all_similarities = []
-                entity_vec = np.array(entity_embedding)
-                entity_norm = np.linalg.norm(entity_vec)
-
-                if entity_norm == 0:
-                    # 如果实体向量为零，则无法计算相似度，视为孤儿实体
-                    self.unmatched_buffer[entity_text] = np.array(entity_embedding)
-                    continue
-
-                industry_items = self.industry_embeddings.items()
-                for industry_name, industry_embedding_val in industry_items:
-                    industry_vec = np.array(industry_embedding_val)
-                    industry_norm = np.linalg.norm(industry_vec)
-
-                    if industry_norm == 0:
-                        continue
-
-                    similarity = np.dot(entity_vec, industry_vec) / (
-                        entity_norm * industry_norm
-                    )
-                    all_similarities.append((industry_name, similarity))
-
-                # 按相似度降序排序
-                all_similarities.sort(key=lambda x: x[1], reverse=True)
-
-                # 记录第一匹配和第三匹配的分数
-                if len(all_similarities) >= 1:
-                    first_match_scores.append(all_similarities[0][1])
-                if len(all_similarities) >= 3:
-                    third_match_scores.append(all_similarities[2][1])
-
-                # 根据阈值进行匹配和计分
-                matched_industries = [
-                    item for item in all_similarities if item[1] >= SIMILARITY_THRESHOLD
-                ]
+                matched_industries = self._get_matching_industries(entity_embedding)
 
                 if matched_industries:
                     for industry_name, score in matched_industries:
                         self.db.increment_trend_score(industry_name, score)
-                        logger.debug(
-                            f"实体 '{entity_text}' 匹配到行业 '{industry_name}' "
-                            f"(得分: {score:.4f})，分数已更新。"
-                        )
                 else:
                     # 如果没有匹配到任何行业，则视为孤儿实体
                     logger.debug(
                         f"实体 '{entity_text}' 未能匹配任何行业，存入孤儿缓冲区。"
                     )
                     self.unmatched_buffer[entity_text] = np.array(entity_embedding)
-
-            # 统计并记录均值和方差
-            if first_match_scores and third_match_scores:
-                logger.info(
-                    f"批次统计 - 1st:{np.mean(first_match_scores):.4f} "
-                    f"3rd:{np.mean(third_match_scores):.4f}"
-                )
 
             # 检查是否需要清空孤儿实体缓冲区
             if len(self.unmatched_buffer) >= UNMATCHED_FLUSH_SIZE:
@@ -180,7 +131,7 @@ class TrendAnalyzer:
             self.entity_buffer.clear()
             logger.info("实体批处理完成，缓冲区已清空。")
 
-    def _find_best_match(
+    def _get_matching_industries(
         self, entity_embedding: List[float]
     ) -> List[Tuple[str, float]]:
         """

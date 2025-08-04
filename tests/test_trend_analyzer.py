@@ -18,10 +18,10 @@ from uncocoon.trend_analyzer import (
 # 模拟一些行业嵌入数据
 # 确保向量之间有足够的区分度，以便测试阈值
 MOCK_INDUSTRY_EMBEDDINGS = {
-    "人工智能与算法": [1.0, 0.0, 0.0, 0.0],
+    "人工智能与算法": [0.9, 0.0, 0.0, 0.1],
     "半导体与集成电路": [0.0, 1.0, 0.0, 0.0],
     "新能源技术": [0.0, 0.0, 1.0, 0.0],
-    "大消费与零售": [0.0, 0.0, 0.0, 1.0],
+    "大消费与零售": [0.1, 0.0, 0.0, 0.9],
 }
 
 # 模拟一些实体嵌入数据
@@ -32,10 +32,10 @@ MOCK_ENTITY_EMBEDDINGS = {
     "特斯拉": [0.0, 0.0, 0.9, 0.0],  # 强匹配新能源
     "茅台": [0.0, 0.0, 0.0, 0.9],  # 强匹配大消费
     "智能零售": [
-        0.7,
+        0.8,
         0.0,
         0.0,
-        0.7,
+        0.8,
     ],  # 匹配人工智能与算法，大消费与零售 (相似度约0.707)
     "未知实体A": [0.0, 0.0, 0.0, 0.0],  # 不匹配任何行业，设置为零向量
     "未知实体B": [0.0, 0.0, 0.0, 0.0],  # 不匹配任何行业，设置为零向量
@@ -133,10 +133,9 @@ class TestTrendAnalyzer(unittest.TestCase):
         self.assertEqual(len(self.analyzer.entity_buffer), 0)
 
     def test_find_best_match_successful(self):
-        # 测试 _find_best_match 成功匹配的情况
         # 使用一个接近“人工智能与算法”的实体嵌入
         entity_embedding = MOCK_ENTITY_EMBEDDINGS["GPT-4"]
-        matched_industries = self.analyzer._find_best_match(entity_embedding)
+        matched_industries = self.analyzer._get_matching_industries(entity_embedding)
 
         self.assertIsInstance(matched_industries, list)
         self.assertEqual(len(matched_industries), 1)
@@ -145,10 +144,9 @@ class TestTrendAnalyzer(unittest.TestCase):
         self.assertGreaterEqual(matched_industries[0][1], SIMILARITY_THRESHOLD)
 
     def test_find_best_match_unsuccessful(self):
-        # 测试 _find_best_match 未能匹配的情况
         # 使用一个不匹配任何行业的实体嵌入
         entity_embedding = MOCK_ENTITY_EMBEDDINGS["未知实体A"]
-        matched_industries = self.analyzer._find_best_match(entity_embedding)
+        matched_industries = self.analyzer._get_matching_industries(entity_embedding)
 
         self.assertIsInstance(matched_industries, list)
         self.assertEqual(len(matched_industries), 0)  # 应该返回空列表
@@ -175,26 +173,26 @@ class TestTrendAnalyzer(unittest.TestCase):
         # 验证具体调用
         # GPT-4 应该匹配到 人工智能与算法
         gpt4_embedding = MOCK_ENTITY_EMBEDDINGS["GPT-4"]
-        gpt4_match = self.analyzer._find_best_match(gpt4_embedding)
+        gpt4_match = self.analyzer._get_matching_industries(gpt4_embedding)
         self.mock_db.increment_trend_score.assert_any_call(
             "人工智能与算法", gpt4_match[0][1]
         )
         # 英伟达 应该匹配到 半导体与集成电路
         nvidia_embedding = MOCK_ENTITY_EMBEDDINGS["英伟达"]
-        nvidia_match = self.analyzer._find_best_match(nvidia_embedding)
+        nvidia_match = self.analyzer._get_matching_industries(nvidia_embedding)
         self.mock_db.increment_trend_score.assert_any_call(
             "半导体与集成电路", nvidia_match[0][1]
         )
         # 特斯拉 应该匹配到 新能源技术
         tesla_embedding = MOCK_ENTITY_EMBEDDINGS["特斯拉"]
-        tesla_match = self.analyzer._find_best_match(tesla_embedding)
+        tesla_match = self.analyzer._get_matching_industries(tesla_embedding)
         self.mock_db.increment_trend_score.assert_any_call(
             "新能源技术", tesla_match[0][1]
         )
 
         # 智能零售应该匹配到 人工智能与算法 和 大消费与零售
         embedding = MOCK_ENTITY_EMBEDDINGS["智能零售"]
-        matched_smart_retail = self.analyzer._find_best_match(embedding)
+        matched_smart_retail = self.analyzer._get_matching_industries(embedding)
         self.assertEqual(len(matched_smart_retail), 2)
         # 确保这两个行业都被调用了
         match1_name, match1_score = matched_smart_retail[0]
