@@ -90,6 +90,22 @@ class VectorStore:
                 f"向LanceDB添加文章向量时出错: article_id={article_id}", exc_info=True
             )
 
+    def delete_articles(self, ids: List[int]):
+        """
+        根据文章ID列表，从向量数据库中删除对应的向量。
+        """
+        if not ids:
+            logger.info("没有需要删除的向量，操作跳过。")
+            return
+
+        try:
+            # LanceDB的delete方法接受一个SQL-like的where子句
+            where_clause = f"id IN ({', '.join(map(str, ids))})"
+            self.table.delete(where_clause)
+            logger.info(f"已成功从LanceDB中删除 {len(ids)} 个向量。")
+        except Exception:
+            logger.error(f"从LanceDB删除文章向量时出错: ids={ids}", exc_info=True)
+
     def query_similar_articles(self, query_text: str, n_results: int = 5) -> List[int]:
         """
         根据查询文本，检索最相似的文章ID。

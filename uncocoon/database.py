@@ -389,6 +389,24 @@ class Database:
             logger.error(f"获取所有文章用于索引时出错: {e}")
             return []
 
+    def get_old_article_ids(self, days: int) -> List[int]:
+        """
+        获取超过指定天数的旧文章的ID列表。
+        """
+        try:
+            beijing_tz = timezone("Asia/Shanghai")
+            cutoff_date = datetime.now(beijing_tz) - timedelta(days=days)
+            with self.conn:
+                cursor = self.conn.execute(
+                    "SELECT id FROM articles WHERE published_time < ?", (cutoff_date,)
+                )
+                # fetchall() 返回的是元组列表，例如 [(1,), (2,)]
+                ids = [row[0] for row in cursor.fetchall()]
+                return ids
+        except sqlite3.Error as e:
+            logger.error(f"获取旧文章ID时出错: {e}")
+            return []
+
     def delete_old_articles(self, days: int):
         try:
             beijing_tz = timezone("Asia/Shanghai")

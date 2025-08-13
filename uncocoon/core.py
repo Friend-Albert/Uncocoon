@@ -264,15 +264,35 @@ class SmartBriefCore:
         )
         logger.info("--- [任务结束] ---")
 
-    def delete_old_articles_task(self):
+    def delete_old_articles_task(self, retention_days=30):
         """
-        删除超过配置天数的旧文章。
+        删除超过配置天数的旧文章，并同步清理向量存储。
+        这是一个保证数据一致性的关键任务。
         """
-        retention_days = self.config_manager.get("database", {}).get(
-            "retention_days", 90
-        )
-        logger.info(f"--- [任务开始] 删除 {retention_days} 天前的旧文章 ---")
+        logger.info(f"--- [任务开始] 清理 {retention_days} 天前的旧文章及其向量 ---")
+
+        # 1. 安全地获取将要被删除的文章ID
+        ids_to_delete = self.db.get_old_article_ids(retention_days)
+        if not ids_to_delete:
+            logger.info("没有需要清理的旧文章。")
+            logger.info("--- [任务结束] ---")
+            return
+
+        logger.info(f"发现 {len(ids_to_delete)} 篇旧文章待清理。")
+
+        # 2. 首先删除向量存储中的对应向量
+        try:
+            self.vector_store.delete_articles(ids_to_delete)
+        except Exception as e:
+            # 如果向量删除失败，则中止操作，不删除数据库记录，以防数据不一致
+            logger.error(f"清理旧文章时，删除向量失败，任务中止: {e}", exc_info=True)
+            logger.info("--- [任务结束] ---")
+            return
+
+        # 3. 然后删除数据库中的元数据记录
         self.db.delete_old_articles(retention_days)
+
+        logger.info(f"已成功清理 {len(ids_to_delete)} 篇旧文章及其向量。")
         logger.info("--- [任务结束] ---")
 
     def delete_old_dedup_links_task(self):
