@@ -3,8 +3,6 @@ docs/
 tutorial
 
 # Databases
-data/dedup.db
-data/important.db
 *.db
 lancedb_db/
 /data/*.pkl

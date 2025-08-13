@@ -25,9 +25,13 @@ class LLMProcessor:
     负责所有与大语言模型 (LLM) 的交互，以处理和分析新闻文章。
     """
 
-    def __init__(self):
+    def __init__(self, initial_stats: Optional[Dict[str, Any]] = None):
         """
         初始化 LLMProcessor 实例。
+
+        Args:
+            initial_stats (Optional[Dict[str, Any]]): 用于初始化统计信息的可选字典。
+                         格式应为: {'total_usage': {...}, 'article_stats': {...}}
         """
         # --- 修复 newspaper3k 的临时目录问题 ---
         newspaper_cache_dir = "/tmp/.newspaper_scraper/"
@@ -53,9 +57,13 @@ class LLMProcessor:
         self.newspaper_config.memoize_articles = False
         self.newspaper_config.fetch_images = False
 
-        # 统计信息
-        self.total_usage = {"prompt_tokens": 0, "completion_tokens": 0}
-        self.article_stats = {"ignore": 0, "low": 0, "medium": 0, "high": 0}
+        # 初始化统计信息
+        if initial_stats:
+            self.total_usage = initial_stats["total_usage"]
+            self.article_stats = initial_stats["article_stats"]
+        else:
+            self.total_usage = {"prompt_tokens": 0, "completion_tokens": 0}
+            self.article_stats = {"ignore": 0, "low": 0, "medium": 0, "high": 0}
 
         # 加载文章处理提示
         self.system_prompt_stage1 = self._load_prompt("system_prompt_stage1.txt")
@@ -157,7 +165,7 @@ class LLMProcessor:
             importance = result_stage1.get("importance")
 
             if importance == "不重要":
-                logger.info(f"{article['title']}-不重要-{usage1.total_tokens} tokens")
+                logger.debug(f"{article['title']}-不重要-{usage1.total_tokens} tokens")
                 self.article_stats["ignore"] += 1
                 return None, usage, None
 

@@ -1,32 +1,13 @@
 # uncocoon/logger_config.py
 import logging
 import sys
-from datetime import datetime, timedelta, timezone
-
-
-# --- 自定义Formatter，用于显示北京时间 ---
-class BeijingTimeFormatter(logging.Formatter):
-    """一个自定义的 Formatter，用于将日志时间显示为北京时间 (UTC+8)。"""
-
-    def formatTime(self, record, datefmt=None):
-        # 定义北京时区
-        beijing_tz = timezone(timedelta(hours=8))
-        # 将日志记录的创建时间（通常是UTC时间戳）转换为北京时间
-        ct = datetime.fromtimestamp(record.created, tz=beijing_tz)
-
-        if datefmt:
-            s = ct.strftime(datefmt)
-        else:
-            # 默认使用 ISO 8601 格式，并包含毫秒
-            s = ct.strftime("%Y-%m-%d %H:%M:%S")
-        return s
 
 
 def setup_logger() -> logging.Logger:
     """
     设置一个简单的、基于标准库logging的日志记录器。
     在 systemd 环境下，日志只输出到标准输出流，由 journald 统一管理。
-    日志格式: 北京时间 - 日志等级 - [文件名:行号] - 日志内容
+    日志格式: 日志等级 - [文件名:行号] - 日志内容
     """
     # 1. 获取名为 "uncocoon" 的 logger 实例
     logger = logging.getLogger("uncocoon")
@@ -37,9 +18,8 @@ def setup_logger() -> logging.Logger:
         logger.handlers.clear()
 
     # 3. 定义日志格式
-    # 北京时间由自定义的 BeijingTimeFormatter 处理，这里只需定义结构
-    log_format = "%(asctime)s - %(levelname)s - [%(filename)s:%(lineno)d] - %(message)s"
-    formatter = BeijingTimeFormatter(log_format)
+    log_format = "%(levelname)s - [%(filename)s:%(lineno)d] - %(message)s"
+    formatter = logging.Formatter(log_format)
 
     # 4. 配置控制台处理器 (StreamHandler)
     console_handler = logging.StreamHandler(sys.stdout)

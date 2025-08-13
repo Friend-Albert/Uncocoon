@@ -17,6 +17,8 @@ BATCH_SIZE = 30
 SIMILARITY_THRESHOLD = 0.75
 # 孤儿实体缓冲区大小：当未匹配实体达到此数量时，触发一次文件写入
 UNMATCHED_FLUSH_SIZE = 10
+# 孤儿实体存储上限：PKL文件中最多存储的孤儿实体数量
+MAX_ORPHAN_ENTITIES = 5000
 
 # 定义文件路径
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -188,14 +190,24 @@ class TrendAnalyzer:
         # 2. 合并新数据
         existing_data.update(self.unmatched_buffer)
 
-        # 3. 写回完整数据
+        # 3. 如果超出上限，进行修剪
+        if len(existing_data) > MAX_ORPHAN_ENTITIES:
+            logger.info(
+                f"孤儿实体数量 ({len(existing_data)}) 超过上限 "
+                f"({MAX_ORPHAN_ENTITIES})，将进行修剪。"
+            )
+            # 保留最新的 MAX_ORPHAN_ENTITIES 个实体
+            keys_to_keep = list(existing_data.keys())[-MAX_ORPHAN_ENTITIES:]
+            existing_data = {key: existing_data[key] for key in keys_to_keep}
+            logger.info(f"修剪后，孤儿实体数量为: {len(existing_data)}")
+
+        # 4. 写回完整数据
         try:
             with open(UNMATCHED_ENTITIES_PATH, "wb") as f:
                 pickle.dump(existing_data, f)
             logger.info(
-                f"成功将 {len(self.unmatched_buffer)} 个新孤儿实体写入到 "
-                f"{UNMATCHED_ENTITIES_PATH}。文件现在总共包含 "
-                f"{len(existing_data)} 个实体。"
+                f"成功将 {len(self.unmatched_buffer)} 个新孤儿实体写入."
+                f"文件现在总共包含{len(existing_data)} 个实体。"
             )
         except IOError as e:
             logger.error(f"写入孤儿实体文件时发生IO错误: {e}")

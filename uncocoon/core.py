@@ -14,17 +14,14 @@ from uncocoon.deduplication_db import DeduplicationDB
 from uncocoon.llm_processor import LLMConnectionError, LLMProcessor
 from uncocoon.logger_config import logger
 from uncocoon.notifier import Notifier
-from uncocoon.trend_analyzer import TrendAnalyzer  # 导入 TrendAnalyzer
-from uncocoon.vector_store import VectorStore  # 重新添加导入
+from uncocoon.trend_analyzer import UNMATCHED_ENTITIES_PATH, TrendAnalyzer
+from uncocoon.vector_store import VectorStore
 
 # --- 孤儿实体聚类任务的常量 ---
-UNMATCHED_ENTITIES_PATH = os.path.join(
-    os.path.dirname(__file__), "..", "data", "orphan_embeddings.pkl"
-)
-MIN_ENTITIES_FOR_CLUSTERING = 100  # 触发聚类的最小实体数
-MIN_CLUSTER_SIZE = 10  # 形成一个有效趋势簇的最小实体数
-DBSCAN_EPS = 0.15  # DBSCAN 的邻域半径参数，需要调优
-TREND_SIMILARITY_THRESHOLD = 0.9  # 新旧趋势去重时的余弦相似度阈值
+MIN_ENTITIES_FOR_CLUSTERING = 100
+MIN_CLUSTER_SIZE = 10
+DBSCAN_EPS = 0.1
+TREND_SIMILARITY_THRESHOLD = 0.8
 
 
 class CostEstimator:
@@ -57,15 +54,56 @@ class SmartBriefCore:
         self.db = Database()
         self.dedup_db = DeduplicationDB()
         self.fetcher = DataFetcher(self.dedup_db)
-        self.processor = LLMProcessor()
 
-        # 首先实例化VectorStore，它负责连接和创建表
+        # 在实例化 LLMProcessor 之前，从数据库加载初始统计信息
+        initial_stats = self._get_initial_llm_stats()
+        self.processor = LLMProcessor(initial_stats=initial_stats)
+
         self.vector_store = VectorStore()
-
         self.notifier = Notifier()
         self.cost_estimator = CostEstimator()
-        self.trend_analyzer = TrendAnalyzer(db=self.db)  # 实例化 TrendAnalyzer
+        self.trend_analyzer = TrendAnalyzer(db=self.db)
         logger.info("SmartBriefCore 初始化完成。")
+
+    def _get_initial_llm_stats(self) -> dict:
+        """从数据库获取未发送文章的统计信息，用于初始化 LLMProcessor。"""
+        logger.info("正在从数据库加载初始LLM统计数据...")
+        initial_stats = {
+            "total_usage": {"prompt_tokens": 0, "completion_tokens": 0},
+            "article_stats": {"ignore": 0, "low": 0, "medium": 0, "high": 0},
+        }
+        try:
+            unsent_articles = self.db.get_unsent_articles_for_briefing()
+
+            for article in unsent_articles:
+                initial_stats["total_usage"]["prompt_tokens"] += article.get(
+                    "prompt_tokens", 0
+                )
+                initial_stats["total_usage"]["completion_tokens"] += article.get(
+                    "completion_tokens", 0
+                )
+
+                # 统计各重要性级别的文章数量
+                ipt_dict = {
+                    "高": "high",
+                    "中": "medium",
+                    "低": "low",
+                    "不重要": "ignore",
+                }
+                importance = ipt_dict[article["importance"]]
+                if importance in initial_stats["article_stats"]:
+                    initial_stats["article_stats"][importance] += 1
+
+            logger.info(f"初始统计数据: {initial_stats}")
+
+        except Exception as e:
+            logger.error(f"从数据库加载初始统计数据时出错: {e}", exc_info=True)
+            # 在出错的情况下，返回一个空的统计对象，以确保系统可以启动
+            return {
+                "total_usage": {"prompt_tokens": 0, "completion_tokens": 0},
+                "article_stats": {"ignore": 0, "low": 0, "medium": 0, "high": 0},
+            }
+        return initial_stats
 
     def process_new_articles_task(self):
         """
@@ -258,7 +296,7 @@ class SmartBriefCore:
 
         # 1. 检查孤儿实体文件是否存在
         if not os.path.exists(UNMATCHED_ENTITIES_PATH):
-            logger.info("孤儿实体文件不存在，跳过本次任务。")
+            logger.warning("孤儿实体文件不存在，跳过本次任务。")
             return
 
         # 2. 加载孤儿实体数据
@@ -288,9 +326,9 @@ class SmartBriefCore:
 
         # 4. 执行DBSCAN聚类
         try:
-            clustering = DBSCAN(eps=DBSCAN_EPS, min_samples=MIN_CLUSTER_SIZE).fit(
-                vectors
-            )
+            clustering = DBSCAN(
+                eps=DBSCAN_EPS, min_samples=MIN_CLUSTER_SIZE, metric="cosine"
+            ).fit(vectors)
             labels = clustering.labels_
 
             # --- 核心逻辑修改：识别噪声点并准备更新数据 ---
@@ -331,25 +369,17 @@ class SmartBriefCore:
                     cluster_entities
                 )
                 if not is_coherent:
-                    logger.info(
-                        f"    > 簇 {label} 未通过连贯性预审，已跳过。原因: {reason}"
-                    )
+                    logger.info(f"簇 {label} 未通过连贯性预审，已跳过。原因: {reason}")
                     # 注意：即使跳过，这些实体也算被“处理”过了，不会放回 remaining_data
                     continue
 
-                logger.info(f"    > 簇 {label} 通过连贯性预审。原因: {reason}")
-                logger.info(
-                    f"  - 正在为簇 {label} (包含 {len(cluster_entities)} 个实体) "
-                    f"进行AI分析..."
-                )
+                logger.info(f"簇 {label} 通过连贯性预审。原因: {reason}")
                 analysis_result = self.processor.get_trend_analysis_for_cluster(
                     cluster_entities
                 )
 
                 if not analysis_result or not analysis_result.get("proposed_name"):
-                    logger.warning(
-                        f"    > AI分析失败或未返回有效名称，跳过簇 {label}。"
-                    )
+                    logger.warning(f"AI分析失败或未返回有效名称，跳过簇 {label}。")
                     continue
 
                 new_trend_name = analysis_result["proposed_name"]
@@ -392,7 +422,7 @@ class SmartBriefCore:
                 # 更新内存中的主趋势字典
                 industry_vectors[new_trend_name] = new_vector_np
                 new_trends_added += 1
-                logger.info(f"    > 成功发现并添加新趋势: '{new_trend_name}'")
+                logger.warning(f"成功发现并添加新趋势: '{new_trend_name}'")
 
             if new_trends_added == 0:
                 logger.info("所有潜在趋势均已存在或分析失败，未添加新趋势。")
@@ -419,7 +449,7 @@ class SmartBriefCore:
                         if trend_name in industry_vectors:
                             del industry_vectors[trend_name]
                             self.db.delete_trend(trend_name)
-                            logger.info(f"已驱逐趋势: {trend_name}")
+                            logger.warning(f"已驱逐趋势: {trend_name}")
                         else:
                             logger.warning(
                                 f"尝试驱逐趋势 '{trend_name}'，但在向量字典中未找到，"

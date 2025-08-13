@@ -46,6 +46,7 @@ body {
     padding: 2rem;
 }
 
+/* General Header for index.html */
 .header {
     display: flex;
     justify-content: space-between;
@@ -99,8 +100,8 @@ body {
 
 
 main {
-    display: grid;
-    gap: 2rem;
+    /* display: grid; /* This was causing layout issues on pages with a single container child. */
+    /* gap: 2rem; */
 }
 
 .dashboard-panel {
@@ -110,6 +111,11 @@ main {
     border: 1px solid var(--border-color);
     box-shadow: 0 4px 12px var(--shadow-color);
     transition: all 0.3s ease;
+    margin-bottom: 2rem; /* Replaces the main grid gap for stacking panels. */
+}
+
+.dashboard-panel:last-child {
+    margin-bottom: 0;
 }
 
 .panel-header {
@@ -274,15 +280,6 @@ main {
     color: #e74c3c;
 }
 
-.footer {
-    text-align: center;
-    margin-top: 4rem;
-    padding-top: 2rem;
-    border-top: 1px solid var(--border-color);
-    font-size: 0.9rem;
-    color: var(--subtle-text-color);
-}
-
 .skeleton-loader {
     background-color: var(--panel-bg-color);
     border-radius: 8px;
@@ -322,4 +319,184 @@ main {
         align-items: flex-start;
         gap: 1rem;
     }
+}
+
+/* --- Sticky Header for All Pages --- */
+header {
+    background-color: var(--panel-bg-color);
+    box-shadow: 0 2px 4px var(--shadow-color);
+    padding: 1rem 0;
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+}
+
+header .container {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+header .logo {
+    font-size: 1.8rem;
+    font-weight: 700;
+    color: var(--primary-color);
+    text-decoration: none;
+}
+
+header nav {
+    display: flex;
+    gap: 2rem;
+}
+
+header nav a {
+    text-decoration: none;
+    color: var(--subtle-text-color);
+    font-size: 1rem;
+    font-weight: 500;
+    padding: 0.5rem 0;
+    border-bottom: 2px solid transparent;
+    transition: color 0.3s, border-bottom-color 0.3s;
+}
+
+header nav a:hover {
+    color: var(--primary-color);
+}
+
+header nav a.active {
+    color: var(--primary-color);
+    border-bottom-color: var(--primary-color);
+}
+
+/* --- Footer for All Pages --- */
+footer {
+    text-align: center;
+    margin-top: 4rem;
+    padding: 2rem 0;
+    border-top: 1px solid var(--border-color);
+    color: var(--subtle-text-color);
+}
+
+/* --- Trends Page Styles (trends.html) --- */
+.page-header {
+    text-align: center;
+    margin-bottom: 2.5rem;
+}
+
+.page-header h1 {
+    font-size: 2.5rem;
+    color: var(--primary-color);
+    margin-bottom: 0.5rem;
+}
+
+.page-header p {
+    font-size: 1.1rem;
+    color: var(--subtle-text-color);
+    max-width: 600px;
+    margin: 0 auto;
+}
+
+.controls {
+    margin-top: 1.5rem;
+    display: flex;
+    justify-content: center;
+    gap: 1rem;
+}
+
+.controls button {
+    padding: 0.7rem 1.5rem;
+    font-size: 1rem;
+    font-weight: 500;
+    border: 1px solid var(--border-color);
+    background-color: var(--panel-bg-color);
+    color: var(--subtle-text-color);
+    border-radius: 25px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.controls button:hover {
+    background-color: var(--bg-color);
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+}
+
+.controls button.active {
+    background-color: var(--primary-color);
+    color: #ffffff;
+    border-color: var(--primary-color);
+}
+
+#trends-container {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 1.5rem;
+}
+
+.trend-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background-color: var(--panel-bg-color);
+    border-radius: 12px;
+    border: 1px solid var(--border-color);
+    box-shadow: 0 4px 8px var(--shadow-color);
+    padding: 1.5rem;
+    transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
+    min-height: 180px;
+}
+
+.trend-card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 8px 16px var(--shadow-color);
+    border-color: var(--primary-color);
+}
+
+.trend-card-info {
+    margin-bottom: 1rem;
+}
+
+.trend-card-name {
+    font-size: 1.3rem;
+    font-weight: 600;
+    color: var(--text-color);
+    margin-bottom: 0.5rem;
+}
+
+.trend-card-meta {
+    font-size: 0.85rem;
+    color: var(--subtle-text-color);
+}
+
+.trend-card-score {
+    display: flex;
+    align-items: baseline;
+    justify-content: flex-start;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border-color);
+    margin-top: auto;
+}
+
+.trend-card-score .score-value {
+    font-size: 2.2rem;
+    font-weight: 700;
+    color: var(--primary-color);
+    line-height: 1;
+}
+
+.trend-card-score .score-label {
+    font-size: 0.9rem;
+    color: var(--subtle-text-color);
+    margin-left: 0.5rem;
+    font-weight: 500;
+}
+
+.loading-placeholder {
+    text-align: center;
+    padding: 4rem;
+    font-size: 1.2rem;
+    color: var(--subtle-text-color);
+    grid-column: 1 / -1; /* Span all columns */
 }
