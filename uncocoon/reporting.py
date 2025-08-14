@@ -120,22 +120,46 @@ class Reporting:
         background_articles: List[Dict[str, Any]],
     ) -> str:
         """根据核心文章（全文）和背景文章（摘要）构建分层上下文。"""
-        context_str = ""
+        context_parts = []
 
         if core_articles:
-            context_str += "--- 核心文章 (全文) ---\n"
+            context_parts.append("### 核心文章")
             for article in core_articles:
-                title = article.get("summary", "无标题")  # 假设summary是标题
+                title = article.get("summary", "无标题")
                 content = (article.get("content") or article.get("summary", ""))[:2000]
-                context_str += f"<article>\n<title>{title}</title>\n"
-                context_str += f"<content>{content}</content>\n</article>\n\n"
+                published_time_str = self._format_published_time(article)
+
+                article_str = (
+                    f"**发布于: {published_time_str}**\n"
+                    f"**标题: {title}**\n"
+                    f"内容: {content}"
+                )
+                context_parts.append(article_str)
 
         if background_articles:
-            context_str += "--- 背景文章 (摘要) ---\n"
+            context_parts.append("\n### 背景文章")
             for article in background_articles:
                 title = article.get("summary", "无标题")
-                summary = article.get("summary", "")  # 背景文章只用summary
-                context_str += f"<article>\n<title>{title}</title>\n"
-                context_str += f"<summary>{summary}</summary>\n</article>\n\n"
+                summary = article.get("summary", "")
+                published_time_str = self._format_published_time(article)
 
-        return context_str
+                article_str = (
+                    f"**发布于: {published_time_str}**\n"
+                    f"**标题: {title}**\n"
+                    f"摘要: {summary}"
+                )
+                context_parts.append(article_str)
+
+        return "\n\n---\n\n".join(context_parts)
+
+    def _format_published_time(self, article: Dict[str, Any]) -> str:
+        """辅助函数，用于安全地格式化发布时间。"""
+        published_time = article.get("published_time")
+        if not published_time:
+            return "未知日期"
+        try:
+            # 假设是 datetime 对象
+            return published_time.strftime("%Y-%m-%d")
+        except (AttributeError, TypeError):
+            # 如果是字符串或其它类型，直接转换
+            return str(published_time).split(" ")[0]

@@ -264,36 +264,50 @@ class SmartBriefCore:
         )
         logger.info("--- [任务结束] ---")
 
-    def delete_old_articles_task(self, retention_days=30):
+    def run_cleanup_tasks(self, article_retention_days=30, report_retention_days=7):
         """
-        删除超过配置天数的旧文章，并同步清理向量存储。
-        这是一个保证数据一致性的关键任务。
+        运行所有清理任务，包括删除旧文章和过期报告。
         """
-        logger.info(f"--- [任务开始] 清理 {retention_days} 天前的旧文章及其向量 ---")
+        logger.info("开始执行周期性数据清理任务...")
 
-        # 1. 安全地获取将要被删除的文章ID
-        ids_to_delete = self.db.get_old_article_ids(retention_days)
-        if not ids_to_delete:
-            logger.info("没有需要清理的旧文章。")
-            logger.info("--- [任务结束] ---")
-            return
-
-        logger.info(f"发现 {len(ids_to_delete)} 篇旧文章待清理。")
-
-        # 2. 首先删除向量存储中的对应向量
+        # --- 1. 清理旧文章 ---
+        logger.info(f"开始清理超过 {article_retention_days} 天的旧文章。")
         try:
-            self.vector_store.delete_articles(ids_to_delete)
+            ids_to_delete = self.db.get_old_article_ids(article_retention_days)
+
+            if not ids_to_delete:
+                logger.info("没有找到需要删除的旧文章。")
+            else:
+                logger.info(f"找到 {len(ids_to_delete)} 篇旧文章待删除。")
+
+                # 关键逻辑：必须先成功删除向量，才能继续删除数据库记录
+                try:
+                    self.vector_store.delete_articles(ids_to_delete)
+                    logger.info(f"已成功从向量存储中删除 {len(ids_to_delete)} 篇文章。")
+
+                    # 向量删除成功后，再从主数据库中删除
+                    self.db.delete_old_articles(article_retention_days)
+                    logger.info("已成功从主数据库中删除旧文章记录。")
+
+                except Exception as e:
+                    logger.error(
+                        f"清理旧文章时，删除向量失败，任务中止: {e}", exc_info=True
+                    )
+
         except Exception as e:
-            # 如果向量删除失败，则中止操作，不删除数据库记录，以防数据不一致
-            logger.error(f"清理旧文章时，删除向量失败，任务中止: {e}", exc_info=True)
-            logger.info("--- [任务结束] ---")
-            return
+            logger.error(f"获取旧文章ID时发生错误: {e}", exc_info=True)
 
-        # 3. 然后删除数据库中的元数据记录
-        self.db.delete_old_articles(retention_days)
+        logger.info("旧文章清理任务结束。")
 
-        logger.info(f"已成功清理 {len(ids_to_delete)} 篇旧文章及其向量。")
-        logger.info("--- [任务结束] ---")
+        # --- 2. 清理过期报告 ---
+        logger.info(f"开始清理超过 {report_retention_days} 天的过期报告。")
+        try:
+            self.db.delete_expired_reports(days=report_retention_days)
+        except Exception as e:
+            logger.error(f"执行过期报告清理任务时发生错误: {e}", exc_info=True)
+
+        logger.info("过期报告清理任务结束。")
+        logger.info("所有周期性数据清理任务已执行完毕。")
 
     def delete_old_dedup_links_task(self):
         """从去重数据库中删除旧链接。"""

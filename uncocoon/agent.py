@@ -35,11 +35,10 @@ class SmartBriefScheduler:
         """记录当前数据库统计信息。"""
         self.core.log_db_stats_task()
 
-    def delete_old_articles_task(self):
-        """
-        删除超过配置天数的旧文章。
-        """
-        self.core.delete_old_articles_task()
+    def run_cleanup_tasks(self):
+        """Wrapper method to call the core logic for running all cleanup tasks."""
+        logger.info("Agent: 触发核心层的数据清理任务。")
+        self.core.run_cleanup_tasks()
 
     def delete_old_dedup_links_task(self):
         """
@@ -93,9 +92,10 @@ class SmartBriefScheduler:
             id="log_db_stats",
         )
         self.scheduler.add_job(
-            self.delete_old_articles_task,
-            CronTrigger(hour=7, minute=0),
-            id="delete_old_articles",
+            self.run_cleanup_tasks,
+            CronTrigger(hour=3, minute=0),  # 和其他维护任务时间保持一致
+            id="cleanup_tasks",
+            replace_existing=True,
         )
         self.scheduler.add_job(
             self.delete_old_dedup_links_task,

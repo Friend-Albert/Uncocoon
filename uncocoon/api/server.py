@@ -5,22 +5,25 @@ from fastapi import (
     BackgroundTasks,
     Depends,
     FastAPI,
+    HTTPException,
     Query,
     Request,
 )
 from pydantic import BaseModel, Field
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
 
-from uncocoon.api.core import APICore  # 导入轻量级的 APICore
+from uncocoon.api.core import APICore
 from uncocoon.logger_config import logger
+
+# --- Rate Limiter Initialization ---
+limiter = Limiter(key_func=get_remote_address)
 
 
 # --- Application Lifecycle ---
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """
-    应用生命周期管理器。
-    在应用启动时，创建一个 APICore 单例，并存储在 app.state 中。
-    """
     logger.info("应用启动：正在初始化 APICore...")
     app.state.core_agent = APICore()
     logger.info("APICore 初始化完成。")
@@ -32,53 +35,123 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Uncocoon API",
     description="用于与 Uncocoon 系统交互的 API，提供报告生成、状态查询等功能。",
-    version="0.1.0",
+    version="0.2.0",
     lifespan=lifespan,
 )
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 
 # --- Dependency Injection ---
 def get_core_agent(request: Request) -> APICore:
-    """
-    依赖注入函数，用于获取存储在 app.state 中的 APICore 实例。
-    """
     return request.app.state.core_agent
 
 
 # --- Pydantic Models ---
 class ReportRequest(BaseModel):
-    """
-    报告生成请求的数据模型。
-    """
-
     topic: str = Field(
         ...,
-        description="需要生成报告的主题或关键词。",
-        example="人工智能在医疗领域的最新进展",
+        description="需要生成报告的、经过前端拼接的完整主题。",
+        example="关于人工智能在医疗领域的应用与发展",
     )
+
+
+class TopicSearchRequest(BaseModel):
+    topic: str
+
+
+class ReportResponse(BaseModel):
+    """
+    分析报告的响应模型，仅包含主题和内容。
+    """
+
+    topic: str
+    report_content: str
 
 
 # --- API Endpoints ---
 @app.get("/health", tags=["General"])
 async def health_check():
-    """
-    健康检查端点，用于验证服务是否正常运行。
-    """
     return {"status": "ok"}
 
 
 @app.post("/api/v1/reports", tags=["Report Generation"])
+@limiter.limit("5/hour")
 async def generate_report(
-    request: ReportRequest,
+    request: Request,  # FastAPI will pass the request object
+    report_req: ReportRequest,
     background_tasks: BackgroundTasks,
     core_agent: APICore = Depends(get_core_agent),
 ):
     """
     接收【按需专题报告】生成请求，并将其放入后台任务处理。
+    在生成新报告前，会检查24小时内是否已存在相同主题的报告。
+    此接口受速率限制保护。
     """
-    logger.info("专题报告生成任务已启动", topic=request.topic)
-    background_tasks.add_task(core_agent.generate_report_for_topic, request.topic)
-    return {"message": "报告生成任务已在后台启动", "topic": request.topic}
+    # 检查近期是否已存在相同主题的报告
+    recent_report = core_agent.check_for_recent_report(report_req.topic)
+    if recent_report:
+        logger.info(f"找到近期已存在的报告，主题: {report_req.topic}")
+        return {
+            "message": "找到一份近期已生成的报告，将直接返回。",
+            "existing_report_id": recent_report["id"],
+        }
+
+    logger.info("未找到近期报告，开始新的生成任务。主题: %s", report_req.topic)
+    background_tasks.add_task(core_agent.generate_report_for_topic, report_req.topic)
+    return {"message": "报告生成任务已在后台启动", "topic": report_req.topic}
+
+
+@app.get(
+    "/api/v1/reports/latest", tags=["Report Retrieval"], response_model=ReportResponse
+)
+async def get_latest_report(core_agent: APICore = Depends(get_core_agent)):
+    """
+    获取最新的一份分析报告。
+    """
+    report = core_agent.get_latest_report()
+    if not report:
+        raise HTTPException(status_code=404, detail="No reports found")
+    return report
+
+
+@app.get(
+    "/api/v1/reports/{report_id}",
+    tags=["Report Retrieval"],
+    response_model=ReportResponse,
+)
+async def get_report_by_id(
+    report_id: int, core_agent: APICore = Depends(get_core_agent)
+):
+    """
+    根据ID获取指定的分析报告。
+    """
+    report = core_agent.get_report_by_id(report_id)
+    if not report:
+        raise HTTPException(
+            status_code=404, detail=f"Report with id {report_id} not found"
+        )
+    return report
+
+
+@app.post(
+    "/api/v1/reports/search",
+    tags=["Report Retrieval"],
+    response_model=ReportResponse,
+)
+async def search_report_by_topic(
+    search_req: TopicSearchRequest,
+    core_agent: APICore = Depends(get_core_agent),
+):
+    """
+    根据其精确主题搜索最新的报告（使用POST以支持长主题）。
+    """
+    report = core_agent.get_report_by_topic(search_req.topic)
+    if not report:
+        raise HTTPException(
+            status_code=404, detail=f"Report with topic '{search_req.topic}' not found"
+        )
+    return report
 
 
 @app.get("/api/v1/briefings", tags=["Briefing Retrieval"])

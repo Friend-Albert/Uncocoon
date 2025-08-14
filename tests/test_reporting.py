@@ -1,5 +1,6 @@
 # tests/test_reporting.py
 
+from datetime import datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -27,6 +28,7 @@ def generate_mock_articles(count: int):
                 ),
                 "relevance_score": relevance,
                 "importance": importance,
+                "published_time": datetime(2025, 8, 14, 12, 0, 0),  # 新增：发布时间
             }
         )
     return articles
@@ -90,9 +92,13 @@ def test_generate_topic_report_v2_logic(
     _, kwargs = mock_processor.client.chat.completions.create.call_args
     user_prompt = kwargs["messages"][1]["content"]
 
-    # 验证分级上下文
-    assert "--- 核心文章 (全文) ---" in user_prompt
-    assert "--- 背景文章 (摘要) ---" in user_prompt
+    # 验证分级上下文 (新的Markdown格式)
+    assert "### 核心文章" in user_prompt
+    assert "### 背景文章" in user_prompt
+    assert "**发布于: 2025-08-14**" in user_prompt
+    assert "**标题: Summary of article 1**" in user_prompt
+    assert "内容: Full content of article 1" in user_prompt
+    assert "<article" not in user_prompt  # 确保旧的XML标签不存在
 
     # 验证核心文章（排序最高的应该是article 1，因为它的相关性和重要性权重都是最高的）
     assert "Full content of article 1" in user_prompt
@@ -113,7 +119,7 @@ def test_generate_topic_report_v2_logic(
     args, _ = mock_db.save_analysis_report.call_args
     assert args[0] == topic
     assert args[1] == MOCK_LLM_RESPONSE_CONTENT
-    assert len(args[2]) == 40  # 5 core + 35 background
+    assert len(args[2]) == 40  # 10 core + 30 background
 
     # 验证最终返回结果
     assert result == MOCK_LLM_RESPONSE_CONTENT
@@ -136,12 +142,17 @@ def test_generate_topic_report_all_articles_processed_regardless_of_score(
     )
 
     # 执行
-    result = reporting_instance.generate_topic_report("some topic")
+    result = reporting_instance.generate_topic_report(
+        "some topic", core_news=5, summary_news=10
+    )
 
     # 断言：报告应该被成功生成
     assert result == MOCK_LLM_RESPONSE_CONTENT
     mock_processor.client.chat.completions.create.assert_called_once()
     mock_db.save_analysis_report.assert_called_once()
+    # 验证所有文章都被用于报告
+    args, _ = mock_db.save_analysis_report.call_args
+    assert len(args[2]) == 10
 
 
 def test_generate_topic_report_no_articles_found(
@@ -160,3 +171,55 @@ def test_generate_topic_report_no_articles_found(
     # 验证未调用LLM和数据库保存
     mock_processor.client.chat.completions.create.assert_not_called()
     mock_db.save_analysis_report.assert_not_called()
+
+
+def test_build_tiered_context_produces_correct_markdown(
+    mock_db, mock_retriever, mock_processor
+):  # We can reuse fixtures even if not all are used
+    """
+    单元测试: 专门验证 _build_tiered_context 方法是否生成了正确的Markdown格式。
+    """
+    # 1. 准备
+    reporting_instance = Reporting(
+        db=mock_db, retriever=mock_retriever, processor=mock_processor
+    )
+    core_articles = [
+        {
+            "summary": "Core Article 1",
+            "content": "Full content of core article.",
+            "published_time": datetime(2025, 8, 15),
+        }
+    ]
+    background_articles = [
+        {
+            "summary": "Background Article 1",
+            "published_time": "2025-08-14 10:00:00",  # Test string date
+        }
+    ]
+
+    # 2. 执行
+    context = reporting_instance._build_tiered_context(
+        core_articles, background_articles
+    )
+
+    # 3. 断言
+    # 检查Markdown标题
+    assert "### 核心文章" in context
+    assert "### 背景文章" in context
+
+    # 检查核心文章的格式
+    assert "**发布于: 2025-08-15**" in context
+    assert "**标题: Core Article 1**" in context
+    assert "内容: Full content of core article." in context
+
+    # 检查背景文章的格式
+    assert "**发布于: 2025-08-14**" in context
+    assert "**标题: Background Article 1**" in context
+    assert "摘要: Background Article 1" in context
+
+    # 确保旧的XML格式不存在
+    assert "<article" not in context
+    assert "<title>" not in context
+
+    # 检查分隔符
+    assert "\n\n---\n\n" in context

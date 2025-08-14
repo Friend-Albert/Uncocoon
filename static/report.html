@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>分析报告中心 - Uncocoon</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+</head>
+<body>
+    <header>
+        <div class="container">
+            <a href="index.html" class="logo">Uncocoon</a>
+            <nav>
+                <a href="index.html">宏观简报</a>
+                <a href="trends.html">热点趋势</a>
+                <a href="report.html" class="active">报告中心</a>
+            </nav>
+            <button id="theme-switcher" class="theme-switcher" title="切换主题">
+                <!-- SVG icons for theme switcher -->
+            </button>
+        </div>
+    </header>
+
+    <main>
+        <div class="container">
+            <div class="page-header">
+                <h1>分析报告中心</h1>
+                <p>通过组合关键词查询历史报告，或查看最新生成的报告。</p>
+            </div>
+
+            <!-- Section for querying historical reports -->
+            <section id="query-report-section" class="dashboard-panel card">
+                <div class="panel-header">
+                    <h2>查询历史报告</h2>
+                </div>
+                <div class="report-controls">
+                    <div class="control-group">
+                        <label for="query-primary-topic-select">主要领域/主题</label>
+                        <select id="query-primary-topic-select" class="topic-select"></select>
+                    </div>
+                    <div class="control-group">
+                        <label for="query-secondary-topic-select">次要领域/主题 (可选)</label>
+                        <select id="query-secondary-topic-select" class="topic-select"></select>
+                    </div>
+                    <button id="query-by-topic-btn" class="btn btn-primary">查询报告</button>
+                </div>
+                <p class="dynamic-prompt-display">查询主题: <span id="query-topic-preview"></span></p>
+                <div id="queried-report-container" class="report-content-area" style="display: none; margin-top: 1rem;">
+                    <!-- Queried report will be displayed here -->
+                </div>
+            </section>
+
+            <!-- Section for the latest report -->
+            <section id="latest-report-section" class="dashboard-panel">
+                <div class="panel-header">
+                    <h2>最新报告</h2>
+                </div>
+                <div id="latest-report-container" class="report-content-area">
+                    <!-- Latest report will be loaded here by app.js -->
+                    <div class="loading-placeholder">正在加载最新报告...</div>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <footer>
+        <div class="container">
+            <p>&copy; 2025 Uncocoon. All rights reserved.</p>
+        </div>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>

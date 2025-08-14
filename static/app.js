@@ -3,6 +3,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const themeSwitcher = document.getElementById('theme-switcher');
     const API_BASE_URL = '/api/v1';
     let currentTheme = 'light';
+    const CACHE_EXPIRATION_MS = 5 * 60 * 1000; // 5 minutes
 
     // --- THEME MANAGEMENT ---
     const applyTheme = (theme) => {
@@ -29,12 +30,47 @@ document.addEventListener('DOMContentLoaded', () => {
         themeSwitcher.addEventListener('click', toggleTheme);
     }
 
+    // Helper function to populate a single topic select dropdown
+    function populateSingleSelect(selectElement, topics, includeEmptyOption = true) {
+        const currentValue = selectElement.value; // Save current selected value
+        selectElement.innerHTML = '';
+        if (includeEmptyOption) {
+            const emptyOption = document.createElement('option');
+            emptyOption.value = '';
+            emptyOption.textContent = selectElement.id.includes('primary') ? '请选择主要领域/主题' : '请选择次要领域/主题 (可选)';
+            selectElement.appendChild(emptyOption);
+        }
+
+        topics.forEach(topic => {
+            const option = document.createElement('option');
+            option.value = topic.industry_name || topic; // Handle both object and string arrays
+            option.textContent = topic.industry_name || topic;
+            selectElement.appendChild(option);
+        });
+
+        // Restore selected value
+        if (currentValue) {
+            selectElement.value = currentValue;
+        }
+    }
+
+    // Helper function to update secondary select options based on primary selection
+    function updateSecondarySelectOptions(allTrends, primarySelect, secondarySelect) {
+        const primaryValue = primarySelect.value;
+        const filteredTrends = allTrends.filter(trend => trend.industry_name !== primaryValue);
+        populateSingleSelect(secondarySelect, filteredTrends);
+    }
+
     // --- PAGE-SPECIFIC INITIALIZATION ---
     // Determine which page is currently active and run its specific logic.
     if (document.getElementById('briefings-list')) {
         initializeMainPage();
-    } else if (document.getElementById('trends-container')) {
+    }
+    else if (document.getElementById('trends-container')) {
         initializeTrendsPage();
+    }
+    else if (document.getElementById('query-report-section')) { // Check for an element unique to report.html
+        initializeReportPage();
     }
 
     // --- MAIN PAGE LOGIC (for index.html) ---
@@ -54,7 +90,6 @@ document.addEventListener('DOMContentLoaded', () => {
         let currentPage = 0;
         let trendsChart = null;
         const TRENDS_DEFAULT_LIMIT = 10;
-        const CACHE_EXPIRATION_MS = 5 * 60 * 1000; // 5 minutes
 
         const renderTrendsChart = (trends) => {
             if (!trendsChartContainer) return;
@@ -284,7 +319,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const trendsContainer = document.getElementById('trends-container');
         const sortByScoreBtn = document.getElementById('sort-by-score');
         const sortByDateBtn = document.getElementById('sort-by-date');
-        const CACHE_EXPIRATION_MS = 5 * 60 * 1000; // 5 minutes
+
+        // Elements for report generation
+        const generatePrimaryTopicSelect = document.getElementById('generate-primary-topic-select');
+        const generateSecondaryTopicSelect = document.getElementById('generate-secondary-topic-select');
+        const generateReportBtn = document.getElementById('generate-report-btn');
+        const generateTopicPreview = document.getElementById('generate-topic-preview');
+        const generateReportStatus = document.getElementById('generate-report-status');
+
+        let allTrendsForTrendsPage = []; // To store all trends for this page
 
         const renderAllTrends = (trends) => {
             trendsContainer.innerHTML = ''; // Clear loading placeholder
@@ -325,8 +368,12 @@ document.addEventListener('DOMContentLoaded', () => {
             if (cachedItem) {
                 const { data, timestamp } = JSON.parse(cachedItem);
                 if (Date.now() - timestamp < CACHE_EXPIRATION_MS) {
-                    // console.log(`Cache hit for ${sortBy}. Rendering from sessionStorage.`);
+                    console.log(`Cache hit for ${sortBy}. Rendering from sessionStorage.`);
                     renderAllTrends(data);
+                    // Populate topic selects for report generation
+                    allTrendsForTrendsPage = data; // Ensure allTrendsForTrendsPage is updated from cache
+                    populateSingleSelect(generatePrimaryTopicSelect, data);
+                    updateSecondarySelectOptions(allTrendsForTrendsPage, generatePrimaryTopicSelect, generateSecondaryTopicSelect);
                     return; // Skip fetch
                 }
             }
@@ -345,6 +392,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 sessionStorage.setItem(cacheKey, JSON.stringify(itemToCache));
                 
                 renderAllTrends(trends);
+                // Populate topic selects for report generation
+                allTrendsForTrendsPage = trends; // Store all trends
+                populateSingleSelect(generatePrimaryTopicSelect, trends);
+                updateSecondarySelectOptions(allTrendsForTrendsPage, generatePrimaryTopicSelect, generateSecondaryTopicSelect);
             } catch (error) {
                 console.error(`获取全部趋势数据失败 (sortBy=${sortBy}):`, error);
                 trendsContainer.innerHTML = '<p class="status-message error">无法加载热点趋势数据。</p>';
@@ -363,7 +414,235 @@ document.addEventListener('DOMContentLoaded', () => {
             fetchAndRenderAllTrends('last_updated');
         });
 
+        // Update report topic preview
+        const updateGenerateTopicPreview = () => {
+            const primary = generatePrimaryTopicSelect.value;
+            const secondary = generateSecondaryTopicSelect.value;
+            let previewText = '';
+            let isValid = true;
+
+            if (!primary) {
+                previewText = '请选择一个主要领域/主题。';
+                isValid = false;
+            } else if (primary && secondary && primary === secondary) {
+                previewText = '主要领域和次要领域不能相同。';
+                isValid = false;
+            } else if (primary) {
+                if (secondary) {
+                    previewText = `${primary} 视角下的 ${secondary} 深度报告`;
+                } else {
+                    previewText = `${primary} 趋势分析报告`;
+                }
+            }
+            generateTopicPreview.textContent = previewText;
+            generateReportBtn.disabled = !isValid; // Disable button if invalid
+            generateReportStatus.textContent = ''; // Clear status on change
+        };
+
+        if (generatePrimaryTopicSelect) {
+            generatePrimaryTopicSelect.addEventListener('change', () => {
+                updateSecondarySelectOptions(allTrendsForTrendsPage, generatePrimaryTopicSelect, generateSecondaryTopicSelect);
+                updateGenerateTopicPreview();
+            });
+        }
+        if (generateSecondaryTopicSelect) generateSecondaryTopicSelect.addEventListener('change', updateGenerateTopicPreview);
+
+        // Generate report button click handler
+        if (generateReportBtn) {
+            generateReportBtn.addEventListener('click', async () => {
+                const primaryTopic = generatePrimaryTopicSelect.value;
+                const secondaryTopic = generateSecondaryTopicSelect.value;
+
+                if (!primaryTopic) {
+                    generateReportStatus.textContent = '请选择一个主要领域/主题。';
+                    generateReportStatus.style.color = 'red';
+                    return;
+                }
+
+                generateReportStatus.textContent = '正在生成报告，请稍候...';
+                generateReportStatus.style.color = 'var(--text-color-secondary)';
+                generateReportBtn.disabled = true;
+
+                try {
+                    const response = await fetch(`${API_BASE_URL}/reports`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            topic: generateTopicPreview.textContent,
+                        }),
+                    });
+
+                    if (!response.ok) {
+                        const errorData = await response.json();
+                        throw new Error(errorData.detail || `HTTP error! status: ${response.status}`);
+                    }
+
+                    const result = await response.json();
+                    generateReportStatus.textContent = `正在生成报告:${generateTopicPreview.textContent},请在稍后于报告中心页面查看`;
+                    generateReportStatus.style.color = 'green';
+                    // Optionally, redirect to report.html or show a link
+                    // window.location.href = `report.html?title=${encodeURIComponent(result.report_title)}`;
+                } catch (error) {
+                    console.error('生成报告失败:', error);
+                    generateReportStatus.textContent = `生成报告失败: ${error.message}`;
+                    generateReportStatus.style.color = 'red';
+                } finally {
+                    generateReportBtn.disabled = false;
+                }
+            });
+        }
+
         // Initial load for the trends page
         fetchAndRenderAllTrends('score');
+    }
+
+    // --- REPORT PAGE LOGIC (for report.html) ---
+    function initializeReportPage() {
+        const queryPrimaryTopicSelect = document.getElementById('query-primary-topic-select');
+        const querySecondaryTopicSelect = document.getElementById('query-secondary-topic-select');
+        const queryByTopicBtn = document.getElementById('query-by-topic-btn');
+        const queryTopicPreview = document.getElementById('query-topic-preview');
+        const queriedReportContainer = document.getElementById('queried-report-container');
+        const latestReportContainer = document.getElementById('latest-report-container');
+
+        let allTrendsForReportPage = []; // To store all trends for this page
+
+        // Function to fetch and populate report topics (using trends data)
+        const fetchAndPopulateReportTopicsFromTrends = async () => {
+            try {
+                const response = await fetch(`${API_BASE_URL}/trends?limit=50`); // Fetch trends data
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                const trends = await response.json();
+
+                allTrendsForReportPage = trends; // Store all trends
+                populateSingleSelect(queryPrimaryTopicSelect, trends);
+                updateSecondarySelectOptions(allTrendsForReportPage, queryPrimaryTopicSelect, querySecondaryTopicSelect);
+
+            } catch (error) {
+                console.error('获取报告主题失败:', error);
+                // Handle error, e.g., display a message to the user
+            }
+        };
+
+        // Update query topic preview
+        const updateQueryTopicPreview = () => {
+            const primary = queryPrimaryTopicSelect.value;
+            const secondary = querySecondaryTopicSelect.value;
+            let previewText = '';
+            let isValid = true;
+
+            if (!primary) {
+                previewText = '请选择一个主要领域/主题。';
+                isValid = false;
+            } else if (primary && secondary && primary === secondary) {
+                previewText = '主要领域和次要领域不能相同。';
+                isValid = false;
+            } else if (primary) {
+                if (secondary) {
+                    previewText = `${primary} 视角下的 ${secondary} 深度报告`;
+                } else {
+                    previewText = `${primary} 趋势分析报告`;
+                }
+            }
+            queryTopicPreview.textContent = previewText;
+            queryByTopicBtn.disabled = !isValid; // Disable button if invalid
+            queriedReportContainer.innerHTML = ''; // Clear previous query result
+            queriedReportContainer.style.display = 'none';
+        };
+
+        if (queryPrimaryTopicSelect) {
+            queryPrimaryTopicSelect.addEventListener('change', () => {
+                updateSecondarySelectOptions(allTrendsForReportPage, queryPrimaryTopicSelect, querySecondaryTopicSelect);
+                updateQueryTopicPreview();
+            });
+        }
+        if (querySecondaryTopicSelect) querySecondaryTopicSelect.addEventListener('change', updateQueryTopicPreview);
+
+        // Query report by topic button click handler
+        if (queryByTopicBtn) {
+            queryByTopicBtn.addEventListener('click', async () => {
+                const primaryTopic = queryPrimaryTopicSelect.value;
+                const secondaryTopic = querySecondaryTopicSelect.value;
+
+                if (!primaryTopic) {
+                    queriedReportContainer.innerHTML = '<p class="status-message error">请选择一个主要领域/主题进行查询。</p>';
+                    queriedReportContainer.style.display = 'block';
+                    return;
+                }
+
+                queriedReportContainer.innerHTML = '<div class="loading-placeholder">正在查询报告...</div>';
+                queriedReportContainer.style.display = 'block';
+
+                try {
+                    const fullTopic = queryTopicPreview.textContent; // Get the full generated topic
+                    const response = await fetch(`${API_BASE_URL}/reports/search`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({ topic: fullTopic }),
+                    });
+
+                    if (!response.ok) {
+                        const errorData = await response.json();
+                        throw new Error(errorData.detail || `HTTP error! status: ${response.status}`);
+                    }
+                    const report = await response.json();
+
+                    if (report && report.report_content) {
+                        queriedReportContainer.innerHTML = `
+                            <div class="panel-header">
+                                <h2>${report.topic}</h2>
+                            </div>
+                            <div class="panel-content">
+                                ${marked.parse(report.report_content)}
+                            </div>
+                        `;
+                    } else {
+                        queriedReportContainer.innerHTML = '<p class="status-message">未找到匹配的报告。</p>';
+                    }
+                } catch (error) {
+                    console.error('查询报告失败:', error);
+                    queriedReportContainer.innerHTML = `<p class="status-message error">查询报告失败: ${error.message}</p>`;
+                }
+            });
+        }
+
+        // Fetch and display the latest report
+        const fetchLatestReport = async () => {
+            if (!latestReportContainer) return;
+            latestReportContainer.innerHTML = '<div class="loading-placeholder">正在加载最新报告...</div>';
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/reports/latest`);
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.detail || `HTTP error! status: ${response.status}`);
+                }
+                const report = await response.json();
+
+                if (report && report.report_content) {
+                    latestReportContainer.innerHTML = `
+                        <div class="panel-header">
+                            <h2>${report.topic}</h2>
+                        </div>
+                        <div class="panel-content">
+                            ${marked.parse(report.report_content)}
+                        </div>
+                    `;
+                } else {
+                    latestReportContainer.innerHTML = '<p class="status-message">暂无最新报告。</p>';
+                }
+            } catch (error) {
+                console.error('加载最新报告失败:', error);
+                latestReportContainer.innerHTML = `<p class="status-message error">加载最新报告失败: ${error.message}</p>`;
+            }
+        };
+
+        // Initial calls for report page
+        fetchAndPopulateReportTopicsFromTrends();
+        fetchLatestReport();
     }
 });

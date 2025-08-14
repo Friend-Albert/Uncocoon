@@ -33,6 +33,22 @@ class APICore:
 
         logger.info("APICore 初始化完成，包含 Database, VectorStore, 和 Reporting。")
 
+    def get_report_by_id(self, report_id: int):
+        """根据ID获取单个报告。"""
+        return self.db.get_analysis_report_by_id(report_id)
+
+    def get_latest_report(self):
+        """获取最新的报告。"""
+        return self.db.get_latest_analysis_report()
+
+    def get_report_by_topic(self, topic: str):
+        """根据其精确主题查找报告。"""
+        return self.db.get_report_by_topic(topic)
+
+    def check_for_recent_report(self, topic: str):
+        """检查近期是否已存在关于该主题的报告。"""
+        return self.db.find_recent_report_by_topic(topic)
+
     def generate_report_for_topic(self, topic: str):
         """
         根据给定主题生成报告。

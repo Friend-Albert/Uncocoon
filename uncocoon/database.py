@@ -192,6 +192,94 @@ class Database:
             logger.error(f"保存分析报告时出错: {e}")
             return None
 
+    def get_analysis_report_by_id(self, report_id: int) -> Optional[Dict[str, Any]]:
+        """
+        根据ID获取单个分析报告。
+
+        Args:
+            report_id (int): 报告的唯一ID。
+
+        Returns:
+            Optional[Dict[str, Any]]: 包含报告信息的字典，如果未找到则返回None。
+        """
+        sql = "SELECT * FROM analysis_reports WHERE id = ?"
+        try:
+            cursor = self.conn.execute(sql, (report_id,))
+            row = cursor.fetchone()
+            return dict(row) if row else None
+        except sqlite3.Error as e:
+            logger.error(f"根据ID获取分析报告时出错: {e}")
+            return None
+
+    def get_latest_analysis_report(self) -> Optional[Dict[str, Any]]:
+        """
+        获取最新的一份分析报告。
+
+        Returns:
+            Optional[Dict[str, Any]]: 包含最新报告信息的字典，
+                如果表中没有报告则返回None。
+        """
+        sql = "SELECT * FROM analysis_reports ORDER BY created_at DESC LIMIT 1"
+        try:
+            cursor = self.conn.execute(sql)
+            row = cursor.fetchone()
+            return dict(row) if row else None
+        except sqlite3.Error as e:
+            logger.error(f"获取最新分析报告时出错: {e}")
+            return None
+
+    def get_report_by_topic(self, topic: str) -> Optional[Dict[str, Any]]:
+        """
+        根据其精确主题查找最新的报告。
+
+        Args:
+            topic (str): 要查找的报告的精确主题。
+
+        Returns:
+            Optional[Dict[str, Any]]: 如果找到，则返回包含报告信息的字典，否则返回None。
+        """
+        sql = """
+            SELECT * FROM analysis_reports WHERE topic = ?
+            ORDER BY created_at DESC LIMIT 1
+        """
+        try:
+            cursor = self.conn.execute(sql, (topic,))
+            row = cursor.fetchone()
+            return dict(row) if row else None
+        except sqlite3.Error as e:
+            logger.error(f"根据主题获取分析报告时出错: {e}")
+            return None
+
+    def find_recent_report_by_topic(
+        self, topic: str, hours: int = 24
+    ) -> Optional[Dict[str, Any]]:
+        """
+        根据主题查找在指定小时内生成的最新报告。
+
+        Args:
+            topic (str): 要查找的报告主题。
+            hours (int): 时间窗口，以小时为单位。
+
+        Returns:
+            Optional[Dict[str, Any]]: 如果找到，返回报告信息的字典，
+                否则返回None。
+        """
+        sql = """
+            SELECT * FROM analysis_reports
+            WHERE topic = ? AND created_at >= ?
+            ORDER BY created_at DESC LIMIT 1
+        """
+        try:
+            beijing_tz = timezone("Asia/Shanghai")
+            cutoff_time = datetime.now(beijing_tz) - timedelta(hours=hours)
+
+            cursor = self.conn.execute(sql, (topic, cutoff_time))
+            row = cursor.fetchone()
+            return dict(row) if row else None
+        except sqlite3.Error as e:
+            logger.error(f"根据主题查找近期报告时出错: {e}")
+            return None
+
     # ... (其他方法保持不变) ...
     def save_processed_article(
         self,
@@ -373,7 +461,12 @@ class Database:
         获取所有文章的核心信息，用于构建检索索引。
         """
         sql = """
-            SELECT a.id, a.summary, a.importance, ac.full_content AS content
+            SELECT
+                a.id,
+                a.summary,
+                a.importance,
+                a.published_time,
+                ac.full_content AS content
             FROM articles a
             JOIN article_contents ac ON a.id = ac.article_id
             WHERE a.summary IS NOT NULL AND ac.full_content IS NOT NULL
@@ -408,19 +501,28 @@ class Database:
             return []
 
     def delete_old_articles(self, days: int):
+        conn = self.conn
         try:
-            beijing_tz = timezone("Asia/Shanghai")
-            cutoff_date = datetime.now(beijing_tz) - timedelta(days=days)
-            with self.conn:
-                cursor = self.conn.execute(
-                    "DELETE FROM articles WHERE published_time < ?", (cutoff_date,)
-                )
-                deleted_count = cursor.rowcount
-                logger.info(
-                    f"已删除 {deleted_count} 篇 {days} 天前的旧文章 (及其内容)。"
-                )
+            cutoff_date = datetime.now() - timedelta(days=days)
+            cursor = conn.execute(
+                "DELETE FROM articles WHERE published_time < ?", (cutoff_date,)
+            )
+            conn.commit()
+            logger.info(f"成功删除 {cursor.rowcount} 篇 {days} 天前的旧文章。")
         except sqlite3.Error as e:
-            logger.error(f"删除旧文章时出错: {e}")
+            logger.error(f"删除旧文章时发生数据库错误: {e}")
+
+    def delete_expired_reports(self, days: int):
+        conn = self.conn
+        try:
+            cutoff_date = datetime.now() - timedelta(days=days)
+            cursor = conn.execute(
+                "DELETE FROM analysis_reports WHERE created_at < ?", (cutoff_date,)
+            )
+            conn.commit()
+            logger.info(f"成功删除 {cursor.rowcount} 份 {days} 天前的过期报告。")
+        except sqlite3.Error as e:
+            logger.error(f"删除过期报告时发生数据库错误: {e}")
 
     def increment_trend_score(self, industry_name: str, score_increment: float):
         """
@@ -488,7 +590,7 @@ class Database:
             trends = []
             for row in cursor.fetchall():
                 trend = dict(row)
-                trend["score"] = round(trend["score"])
+                trend["score"] = round(trend["score"], 2)
                 trends.append(trend)
             return trends
         except sqlite3.Error as e:
