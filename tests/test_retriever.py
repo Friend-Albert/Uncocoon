@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from uncocoon.retriever import HybridRetriever
+from uncocoon.vector_store import VectorStore
 
 # 模拟的文章数据
 MOCK_ARTICLES_FOR_INDEXING = [
@@ -74,6 +75,18 @@ def mock_lancedb_table():
 
 
 @pytest.fixture
+def mock_vector_store(mock_lancedb_table):
+    """模拟一个VectorStore对象。"""
+    mock_vs = MagicMock(spec=VectorStore)
+    mock_vs.table = mock_lancedb_table
+    # 模拟 query_similar_articles 返回文章ID列表
+    mock_vs.query_similar_articles.return_value = [
+        res["article_id"] for res in MOCK_VECTOR_RESULTS
+    ]
+    return mock_vs
+
+
+@pytest.fixture
 def mock_cross_encoder():
     """模拟CrossEncoder模型。"""
     with patch("uncocoon.retriever.CrossEncoder") as mock_encoder_class:
@@ -84,10 +97,10 @@ def mock_cross_encoder():
 
 
 def test_search_reranker_disabled(
-    mock_config_manager, mock_database_class, mock_lancedb_table, mock_cross_encoder
+    mock_config_manager, mock_database_class, mock_vector_store, mock_cross_encoder
 ):
     """测试当reranker被禁用时，返回的是混合检索的结果。"""
-    retriever = HybridRetriever(table=mock_lancedb_table)
+    retriever = HybridRetriever(vector_store=mock_vector_store)
     results = retriever.search("苹果 半导体", k=3)
 
     # 验证CrossEncoder没有被调用
@@ -102,7 +115,7 @@ def test_search_reranker_disabled(
 
 
 def test_search_reranker_enabled(
-    mock_config_manager, mock_database_class, mock_lancedb_table, mock_cross_encoder
+    mock_config_manager, mock_database_class, mock_vector_store, mock_cross_encoder
 ):
     """测试当reranker被启用时，返回的是重排后的结果。"""
     # 模拟启用reranker的配置
@@ -111,7 +124,7 @@ def test_search_reranker_enabled(
         "retriever.reranker.model": "dummy-model",
     }.get(key, default)
 
-    retriever = HybridRetriever(table=mock_lancedb_table)
+    retriever = HybridRetriever(vector_store=mock_vector_store)
     results = retriever.search("苹果 半导体", k=3, rerank_k=2)
 
     # 验证CrossEncoder被正确调用
@@ -135,3 +148,19 @@ def test_search_reranker_enabled(
     # 验证结果包含rerank_score
     assert "rerank_score" in results[0]
     assert results[0]["rerank_score"] > results[1]["rerank_score"]
+
+
+def test_retriever_initialization(
+    mock_config_manager, mock_database_class, mock_vector_store
+):
+    """测试HybridRetriever的初始化过程。"""
+    retriever = HybridRetriever(vector_store=mock_vector_store)
+
+    # 验证数据库被调用以获取文档
+    mock_database_class.assert_called_once()
+    mock_database_class.return_value.get_all_articles_for_indexing.assert_called_once()
+
+    # 验证BM25索引已经建立
+    assert retriever.bm25_index is not None
+    assert len(retriever.documents_map) == len(MOCK_ARTICLES_FOR_INDEXING)
+    assert retriever.documents_map[1]["summary"] == "介绍苹果公司的最新技术和产品。"

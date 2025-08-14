@@ -48,35 +48,18 @@ class Reporting:
         logger.info(f"开始为主题 '{topic}' 生成分析报告 (V2)...")
 
         # 1. 扩大检索范围，获取高质量的候选文章
-        retrieved_articles = self.retriever.search(topic, k=100, rerank_k=50)
+        retrieved_articles = self.retriever.search(topic, k=200, rerank_k=200)
 
-        # 2. 质量门禁：过滤掉相关性过低的文章
-        RELEVANCE_THRESHOLD = 0.7
-        qualified_articles = [
-            article
-            for article in retrieved_articles
-            if article.get("relevance_score", 0) >= RELEVANCE_THRESHOLD
-        ]
+        qualified_articles = [article for article in retrieved_articles]
         if not qualified_articles:
-            logger.warning(
-                f"未能找到与主题 '{topic}' 高度相关的文章"
-                f"（阈值 > {RELEVANCE_THRESHOLD}）。"
-            )
-            return (
-                f"未能找到与该主题高度相关的已分析文章"
-                f"（阈值 > {RELEVANCE_THRESHOLD}）。"
-            )
+            return "未能找到与该主题高度相关的已分析文章"
 
-        logger.info(
-            f"找到 {len(qualified_articles)} 篇相关性高于 "
-            f"{RELEVANCE_THRESHOLD} 的文章。"
-        )
+        logger.info(f"找到 {len(qualified_articles)} 篇文章")
 
         # 3. 计算加权分并排序
         importance_weights = {"高": 5, "中": 2, "低": 1}
         for article in qualified_articles:
             relevance = article.get("relevance_score", 0)
-            # 假设 'importance' 字段在文章数据中，如果不存在则默认为'中'
             importance_str = article.get("importance", "低")
             importance = importance_weights.get(importance_str, 1)
             article["final_score"] = relevance * importance
@@ -90,6 +73,7 @@ class Reporting:
         background_articles = sorted_articles[core_news:summary_news]
 
         context_str = self._build_tiered_context(core_articles, background_articles)
+        logger.info(f"提供信息总字符数为{len(context_str)}")
 
         # 如果没有任何文章被选中（例如，排序或切片后为空），则提前退出
         if not context_str:
@@ -97,7 +81,6 @@ class Reporting:
             return "未能构建有效的报告上下文。"
 
         # 5. 生成 (Generate)
-        logger.info("正在调用LLM生成最终报告...")
         final_prompt = (
             f"用户查询的主题是: '{topic}'\n\n"
             f"请根据以下核心文章的全文和背景文章的摘要，生成一份综合分析报告:\n\n{context_str}"

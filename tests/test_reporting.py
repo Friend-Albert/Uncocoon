@@ -21,9 +21,9 @@ def generate_mock_articles(count: int):
         articles.append(
             {
                 "article_id": i + 1,
-                "summary": f"Summary of article {i+1}",
+                "summary": f"Summary of article {i + 1}",
                 "content": (
-                    f"Full content of article {i+1}. " f"This is the core information."
+                    f"Full content of article {i + 1}. This is the core information."
                 ),
                 "relevance_score": relevance,
                 "importance": importance,
@@ -34,9 +34,6 @@ def generate_mock_articles(count: int):
 
 # 生成一个包含40篇文章的列表用于测试
 MOCK_ARTICLES = generate_mock_articles(40)
-# 预期相关性 < 0.7 的文章会被过滤掉。
-# 0.9 - i * 0.01 >= 0.7  => 0.2 >= i * 0.01 => 20 >= i.
-# 所以索引为 0-20 (共21篇) 的文章会被保留。
 
 
 @pytest.fixture
@@ -86,7 +83,7 @@ def test_generate_topic_report_v2_logic(
     # 3. 断言
 
     # 验证检索器是否以新的参数被调用
-    mock_retriever.search.assert_called_once_with(topic, k=100, rerank_k=50)
+    mock_retriever.search.assert_called_once_with(topic, k=200, rerank_k=200)
 
     # 验证LLM调用
     mock_processor.client.chat.completions.create.assert_called_once()
@@ -110,26 +107,23 @@ def test_generate_topic_report_v2_logic(
     assert "Full content of article 6" not in user_prompt
     assert "Summary of article 6" in user_prompt
 
-    # 验证过滤逻辑（article 22, index 21, relevance=0.69 < 0.7, 不应出现）
-    assert "article 22" not in user_prompt
-
     # 验证数据库保存
-    # 21 articles passed the filter. 5 core + 16 background.
+    # 移除了过滤逻辑，所有40篇文章都应该被处理
     assert mock_db.save_analysis_report.call_count == 1
     args, _ = mock_db.save_analysis_report.call_args
     assert args[0] == topic
     assert args[1] == MOCK_LLM_RESPONSE_CONTENT
-    assert len(args[2]) == 21  # 5 core + 16 background
+    assert len(args[2]) == 40  # 5 core + 35 background
 
     # 验证最终返回结果
     assert result == MOCK_LLM_RESPONSE_CONTENT
 
 
-def test_generate_topic_report_all_articles_below_threshold(
+def test_generate_topic_report_all_articles_processed_regardless_of_score(
     mock_db, mock_retriever, mock_processor
 ):
     """
-    测试当所有文章相关性都低于阈值时的行为。
+    测试V2版本中，即使文章相关性分数较低，也应该被处理而不是被过滤掉。
     """
     # 准备：所有文章相关性都<0.7
     mock_articles = generate_mock_articles(10)
@@ -144,25 +138,25 @@ def test_generate_topic_report_all_articles_below_threshold(
     # 执行
     result = reporting_instance.generate_topic_report("some topic")
 
-    # 断言
-    assert result == "未能找到与该主题高度相关的已分析文章（阈值 > 0.7）。"
-    mock_processor.client.chat.completions.create.assert_not_called()
-    mock_db.save_analysis_report.assert_not_called()
+    # 断言：报告应该被成功生成
+    assert result == MOCK_LLM_RESPONSE_CONTENT
+    mock_processor.client.chat.completions.create.assert_called_once()
+    mock_db.save_analysis_report.assert_called_once()
 
 
 def test_generate_topic_report_no_articles_found(
     mock_db, mock_retriever, mock_processor
 ):
     """
-    测试当检索器未返回任何文章时的行为（旧测试，依然有效）。
+    测试当检索器未返回任何文章时的行为。
     """
     mock_retriever.search.return_value = []
     reporting_instance = Reporting(
         db=mock_db, retriever=mock_retriever, processor=mock_processor
     )
     result = reporting_instance.generate_topic_report("some topic")
-    assert (
-        result == "未能找到与该主题高度相关的已分析文章（阈值 > 0.7）。"
-    )  # 注意，这里的返回值在V2版本中也改变了
+    # 验证返回了正确的提示信息
+    assert result == "未能找到与该主题高度相关的已分析文章"
+    # 验证未调用LLM和数据库保存
     mock_processor.client.chat.completions.create.assert_not_called()
     mock_db.save_analysis_report.assert_not_called()

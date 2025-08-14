@@ -26,13 +26,13 @@ def test_generate_report_end_to_end():
     # 1. 准备：初始化真实的依赖组件
     db = Database()
     vector_store = VectorStore()
-    retriever = HybridRetriever(table=vector_store.table)
+    retriever = HybridRetriever(vector_store=vector_store)
     processor = LLMProcessor()
 
     reporting_instance = Reporting(db=db, retriever=retriever, processor=processor)
 
     # 2. 执行：选择一个真实世界的主题
-    topic = "人工智能在医疗领域的最新进展"
+    topic = "大消费与零售"
 
     report = reporting_instance.generate_topic_report(topic)
 
@@ -44,6 +44,6 @@ def test_generate_report_end_to_end():
     assert len(report) > 100  # 报告不应过短
 
     # 断言报告内容与主题相关
-    assert "人工智能" in report or "医疗" in report
+    assert "消费" in report or "零售" in report
 
     print(f"\n--- 生成的报告 (预览) ---\n{report[:200]}...\n---")

@@ -42,7 +42,7 @@ class TestAgentIntegration(unittest.TestCase):
                     ),
                 ),
                 patch(
-                    "uncocoon.vector_store.VectorStore",
+                    "uncocoon.core.VectorStore",
                     return_value=MagicMock(
                         spec=VectorStore, db_path="/tmp/test_lancedb"
                     ),

@@ -59,6 +59,16 @@ class VectorStore:
             )
             logger.info(f"向量数据库表已创建: {self.collection_name}")
 
+        # 为 'summary' 字段创建全文搜索 (FTS) 索引，以支持混合检索
+        # create_fts_index 是幂等的，如果索引已存在则不会重复创建
+        try:
+            self.table.create_fts_index("summary", replace=True)
+            logger.info("全文搜索 (FTS) 索引已确认或创建。")
+        except Exception as e:
+            logger.error(f"创建 FTS 索引时出错: {e}", exc_info=True)
+            # 根据场景决定是否需要抛出异常
+            raise
+
     def get_embedding(self, text: str) -> List[float]:
         """
         使用配置的嵌入模型为给定文本生成向量。

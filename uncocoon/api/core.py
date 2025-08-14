@@ -27,7 +27,7 @@ class APICore:
         # 为了支持报告生成，我们需要Retriever和Reporting模块。
         # LLMProcessor是Reporting模块的依赖项，因此也需要实例化。
         # 注意：这里的LLMProcessor实例将仅在按需生成报告时使用。
-        self.retriever = HybridRetriever(table=self.vector_store.table)
+        self.retriever = HybridRetriever(vector_store=self.vector_store)
         self.processor = LLMProcessor()
         self.reporting = Reporting(self.db, self.retriever, self.processor)
 

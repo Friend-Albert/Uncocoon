@@ -1,11 +1,11 @@
 import jieba
-import lancedb
 from rank_bm25 import BM25Okapi
 from sentence_transformers import CrossEncoder
 
 from uncocoon.config import get_config_manager
 from uncocoon.database import Database
 from uncocoon.logger_config import logger
+from uncocoon.vector_store import VectorStore
 
 
 class HybridRetriever:
@@ -13,15 +13,16 @@ class HybridRetriever:
     封装了混合检索与重排的逻辑。
     """
 
-    def __init__(self, table: lancedb.table.Table):
+    def __init__(self, vector_store: VectorStore):
         """
         初始化检索器，并根据配置加载重排模型。
         Args:
-            table: 一个已经初始化好的LanceDB表对象。
+            vector_store: 一个已经初始化好的VectorStore对象。
         """
         self.config = get_config_manager()
-        self.table = table
-        logger.info(f"混合检索器已初始化，使用表: '{table.name}'")
+        self.vector_store = vector_store
+        self.table = vector_store.table  # 依然可以保留对table的直接访问，用于后续操作
+        logger.info(f"混合检索器已初始化，使用表: '{self.table.name}'")
 
         self.bm25_index = None
         self.documents_map = {}  # 用于通过ID快速查找文档
@@ -91,8 +92,15 @@ class HybridRetriever:
 
         logger.info(f"开始对查询进行混合检索: '{query}'")
 
-        # 1. 向量检索
-        vector_results = self.table.search(query).limit(k * 2).to_list()
+        # 1. 向量检索 (已修复)
+        vector_article_ids = self.vector_store.query_similar_articles(
+            query_text=query, n_results=k * 2
+        )
+        vector_results = [
+            self.documents_map[article_id]
+            for article_id in vector_article_ids
+            if article_id in self.documents_map
+        ]
         logger.info(f"向量检索召回 {len(vector_results)} 个结果。")
 
         # 2. 关键词检索
@@ -108,6 +116,7 @@ class HybridRetriever:
 
         # 3. RRF 结果融合
         fused_scores = {}
+        # 向量检索结果
         for i, doc in enumerate(vector_results):
             rank = i + 1
             article_id = doc.get("article_id")
@@ -115,6 +124,7 @@ class HybridRetriever:
                 fused_scores[article_id] = 0
             fused_scores[article_id] += 0.5 * (1 / (rank + 60))
 
+        # BM25结果
         for i, doc in enumerate(bm25_results):
             rank = i + 1
             article_id = doc.get("article_id")
