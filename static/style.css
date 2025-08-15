@@ -1,24 +1,30 @@
 :root {
-    --font-family: 'Noto Sans SC', sans-serif;
+    --font-family: 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
 
     /* Light Theme (Default) */
     --bg-color: #f4f7f9;
     --panel-bg-color: #ffffff;
-    --text-color: #333333;
-    --subtle-text-color: #666666;
+    --text-color: #2c3e50; /* 替换 #333333，更柔和的深蓝灰色 */
+    --subtle-text-color: #7f8c8d; /* 替换 #666666，更柔和的灰色 */
     --border-color: #e0e6ed;
     --primary-color: #3498db;
     --primary-glow-color: rgba(52, 152, 219, 0.2);
     --accent-color: #e74c3c;
     --shadow-color: rgba(0, 0, 0, 0.08);
+
+    /* 新增字重变量 */
+    --font-weight-light: 300;
+    --font-weight-regular: 400;
+    --font-weight-medium: 500;
+    --font-weight-bold: 700;
 }
 
 .dark-theme {
     /* Dark Theme */
     --bg-color: #1a1a2e;
     --panel-bg-color: #16213e;
-    --text-color: #e0e6ed;
-    --subtle-text-color: #a9b3c1;
+    --text-color: #ecf0f1; /* 替换 #e0e6ed，更高亮的白色 */
+    --subtle-text-color: #bdc3c7; /* 替换 #a9b3c1，更高对比度的灰色 */
     --border-color: #0f3460;
     --primary-color: #3498db;
     --primary-glow-color: rgba(52, 152, 219, 0.5);
@@ -36,8 +42,28 @@ body {
     font-family: var(--font-family);
     background-color: var(--bg-color);
     color: var(--text-color);
-    line-height: 1.7;
+    line-height: 1.7; /* 调整为更舒适的行高 */
     transition: background-color 0.3s, color 0.3s;
+}
+
+/* 为报告和简报内容区的段落增加底部边距 */
+.card-content p,
+.report-content-area p {
+    margin-bottom: 1em; /* 增加段落间距 */
+}
+
+.report-content-area p {
+    font-size: 1rem; /* 调整为标准字号 */
+    color: var(--text-color);
+    line-height: 1.8; /* 调整为更舒适的行高 */
+    margin-bottom: 1em;
+}
+
+.report-content-area li {
+    margin-bottom: 0.5em; /* 调整列表项间距 */
+    font-size: 1rem; /* 调整为标准字号 */
+    line-height: 1.6; /* 调整为更舒适的行高 */
+    color: var(--text-color);
 }
 
 .container {
@@ -109,7 +135,7 @@ main {
     border-radius: 12px;
     padding: 2rem;
     border: 1px solid var(--border-color);
-    box-shadow: 0 4px 12px var(--shadow-color);
+    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05); /* 替换原来的 shadow-color 变量，更柔和 */
     transition: all 0.3s ease;
     margin-bottom: 2rem; /* Replaces the main grid gap for stacking panels. */
 }
@@ -173,8 +199,9 @@ main {
 }
 
 .briefing-card:hover {
-    transform: translateY(-3px);
+    transform: translateY(-5px);
     border-color: var(--primary-color);
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.08); /* 悬浮时阴影更明显 */
 }
 
 .card-header {
@@ -214,7 +241,7 @@ main {
 
 .card-content p {
     font-size: 1rem;
-    color: var(--subtle-text-color);
+    color: var(--text-color);
 }
 
 #latest-briefing-section .panel-header h2 {
@@ -222,6 +249,8 @@ main {
 }
 
 #latest-briefing-section .briefing-card {
+    border: none; /* 移除普通边框 */
+    background-color: var(--bg-color); /* 使用更深的背景色突出 */
     border-left: 4px solid var(--accent-color);
 }
 
@@ -235,14 +264,35 @@ main {
 }
 
 .pagination-controls button {
-    padding: 0.6rem 1.2rem;
-    background-color: transparent;
-    color: var(--primary-color);
-    border: 1px solid var(--primary-color);
-    border-radius: 6px;
-    font-size: 0.9rem;
+    padding: 0.8rem 1.5rem; /* 增加内边距 */
+    background-color: var(--primary-color); /* 使用主色调作为背景 */
+    color: white; /* 白色文字 */
+    border: none; /* 移除边框 */
+    border-radius: 8px; /* 圆角矩形 */
+    font-size: 1rem; /* 增大字号 */
+    font-weight: 500; /* 字体加粗 */
     cursor: pointer;
-    transition: background-color 0.3s, color 0.3s;
+    transition: background-color 0.3s, transform 0.2s, opacity 0.3s; /* 增加 transform 过渡 */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 100px; /* 最小宽度，确保文字显示完整 */
+    height: 44px; /* 稍微增大高度 */
+}
+
+.pagination-controls button:hover:not(:disabled) {
+    background-color: var(--accent-color); /* 悬停时使用强调色 */
+    transform: translateY(-2px); /* 向上轻微移动 */
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1); /* 增加阴影 */
+}
+
+.pagination-controls button:disabled {
+    background-color: var(--border-color); /* 禁用时使用边框色作为背景 */
+    color: var(--subtle-text-color); /* 柔和的文字颜色 */
+    cursor: not-allowed;
+    opacity: 0.8; /* 降低透明度 */
+    transform: none; /* 禁用时移除 transform */
+    box-shadow: none; /* 禁用时移除阴影 */
 }
 
 .pagination-controls button:hover:not(:disabled) {
@@ -437,7 +487,7 @@ footer {
 
 .trend-card {
     display: flex;
-    flex-direction: column;
+    flex-direction: column; /* 确保是纵向布局 */
     justify-content: space-between;
     background-color: var(--panel-bg-color);
     border-radius: 12px;
@@ -455,7 +505,7 @@ footer {
 }
 
 .trend-card-info {
-    margin-bottom: 1rem;
+    margin-bottom: 0; /* 移除 */
 }
 
 .trend-card-name {
@@ -472,24 +522,24 @@ footer {
 
 .trend-card-score {
     display: flex;
-    align-items: baseline;
-    justify-content: flex-start;
-    padding-top: 1rem;
-    border-top: 1px solid var(--border-color);
-    margin-top: auto;
+    flex-direction: column; /* 改为纵向排列 */
+    align-items: flex-start; /* 左对齐 */
+    border-top: none; /* 移除分割线 */
+    margin-top: 1.5rem; /* 用 margin 代替分割线 */
+    padding-top: 0;
 }
 
 .trend-card-score .score-value {
-    font-size: 2.2rem;
+    font-size: 2.8rem; /* 放大分数 */
     font-weight: 700;
     color: var(--primary-color);
     line-height: 1;
 }
 
 .trend-card-score .score-label {
-    font-size: 0.9rem;
+    font-size: 1rem; /* 标签字号也可以稍大一些 */
     color: var(--subtle-text-color);
-    margin-left: 0.5rem;
+    margin-left: 2px; /* 微调对齐 */
     font-weight: 500;
 }
 
@@ -566,10 +616,10 @@ footer {
 }
 
 .btn:disabled {
-    background-color: var(--subtle-text-color);
-    border-color: var(--subtle-text-color);
+    background-color: var(--bg-color); /* 使用背景色而不是灰色 */
+    border-color: var(--border-color);
     cursor: not-allowed;
-    opacity: 0.7;
+    opacity: 0.6; /* 降低透明度 */
 }
 
 .dynamic-prompt-display {
@@ -577,51 +627,97 @@ footer {
     color: var(--text-color);
     margin-top: 1rem;
     padding: 0.8rem 1rem;
-    background-color: var(--bg-color);
-    border: 1px solid var(--border-color);
+    background-color: var(--bg-color); /* 使用背景色 */
+    border: 1px dashed var(--border-color); /* 使用虚线边框，感觉更像一个“草稿”区域 */
     border-radius: 8px;
+    transition: all 0.3s ease;
 }
 
 .dynamic-prompt-display span {
     font-weight: 600;
     color: var(--primary-color);
+    background: var(--primary-glow-color); /* 给关键词一个高亮背景 */
+    padding: 2px 6px;
+    border-radius: 4px;
 }
 
 .report-content-area {
-    background-color: var(--bg-color); /* Lighter background for content */
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    padding: 1.5rem;
-    margin-top: 1.5rem;
+    /* ... */
+    padding: 1.5rem 2rem; /* 减少内边距 */
+}
+
+.report-content-area h2,
+.report-content-area h3,
+.report-content-area h4 { /* 统一处理标题 */
+    color: var(--text-color);
+    font-weight: 600;
+    margin-top: 1.5em; /* 进一步减少顶部间距 */
+    margin-bottom: 0.5em; /* 进一步减少底部间距 */
+    padding-bottom: 0.3em; /* 增加下边距，为分割线留出空间 */
+    border-bottom: 1px solid var(--border-color); /* 添加细的灰色分割线 */
 }
 
 .report-content-area h2 {
-    font-size: 1.8rem;
-    color: var(--primary-color);
-    margin-bottom: 1rem;
+    font-size: 1.8rem; /* 调小字号 */
+    font-weight: 700; /* 加粗 */
+    color: var(--primary-color); /* 使用主色调 */
+    border-bottom: 1px solid var(--border-color); /* 添加细的灰色分割线 */
 }
+.report-content-area h3 { font-size: 1.4rem; } /* 调小字号 */
+.report-content-area h4 { font-size: 1.1rem; } /* 调小字号 */
 
-.report-content-area h3 {
-    font-size: 1.4rem;
-    color: var(--text-color);
-    margin-top: 1.5rem;
-    margin-bottom: 0.8rem;
-}
 
 .report-content-area p {
-    font-size: 1rem;
-    color: var(--subtle-text-color);
-    margin-bottom: 0.5rem;
+    font-size: 1rem; /* 调整为标准字号 */
+    color: var(--text-color);
+    line-height: 1.7; /* 调整为更舒适的行高 */
+    margin-bottom: 1em; /* 减少段落间距 */
 }
 
-.report-content-area ul, .report-content-area ol {
-    margin-left: 1.5rem;
-    margin-bottom: 1rem;
-    color: var(--subtle-text-color);
+.report-content-area ul,
+.report-content-area ol {
+    padding-left: 2em; /* 调整列表缩进 */
+    margin-bottom: 1em; /* 减少底部间距 */
 }
 
 .report-content-area li {
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.6em; /* 减少列表项间距 */
+    font-size: 1rem; /* 调整为标准字号 */
+    line-height: 1.6; /* 调整为更舒适的行高 */
+    color: var(--text-color);
+}
+
+/* 为报告内容增加引用的样式 */
+.report-content-area blockquote {
+    margin: 1.5em 0; /* 减少上下边距 */
+    padding: 1.2em 1.8em; /* 减少内边距 */
+    border-left: 5px solid var(--primary-color); /* 更粗的左边框 */
+    background-color: var(--bg-color);
+    color: var(--subtle-text-color);
+    border-radius: 0 8px 8px 0;
+    font-style: italic; /* 斜体 */
+}
+
+/* 链接样式 */
+.report-content-area a {
+    color: var(--primary-color);
+    text-decoration: underline;
+    transition: color 0.3s ease;
+}
+
+.report-content-area a:hover {
+    color: var(--accent-color);
+}
+
+/* 强调样式 */
+.report-content-area strong {
+    font-weight: 700; /* 更粗的字重 */
+    color: var(--text-color); /* 确保颜色突出 */
+}
+
+.report-content-area em {
+    font-style: italic;
+    color: var(--subtle-text-color); /* 稍浅的颜色 */
 }
 
 /* Responsive adjustments for report controls */

@@ -103,13 +103,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const chartOption = {
                 backgroundColor: 'transparent',
-                tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-                grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
-                xAxis: { type: 'value', boundaryGap: [0, 0.01] },
+                tooltip: {
+                    trigger: 'axis',
+                    axisPointer: { type: 'shadow' },
+                    formatter: '{b}: <strong style="color: #e94560;">{c}</strong>' // 自定义Tooltip
+                },
+                grid: { left: '3%', right: '8%', bottom: '3%', containLabel: true }, // 给右侧留出数值空间
+                xAxis: { type: 'value', boundaryGap: [0, 0.01], splitLine: { show: false } }, // 隐藏X轴分割线
                 yAxis: {
                     type: 'category',
                     data: trends.map(t => t.industry_name).reverse(),
-                    axisLabel: { fontSize: 14, fontWeight: 'bold' }
+                    axisLabel: {
+                        fontSize: 14,
+                        fontWeight: '500', // 从 bold 改为 500
+                        color: 'var(--text-color)' // 使用CSS变量
+                    },
+                    axisLine: { show: false }, // 隐藏Y轴线
+                    axisTick: { show: false } // 隐藏Y轴刻度
                 },
                 series: [{
                     name: '热度分数',
@@ -117,12 +127,22 @@ document.addEventListener('DOMContentLoaded', () => {
                     data: trends.map(t => t.score).reverse(),
                     itemStyle: {
                         borderRadius: [0, 5, 5, 0],
-                        color: currentTheme === 'dark' 
-                            ? new echarts.graphic.LinearGradient(1, 0, 0, 0, [{ offset: 0, color: '#3498db' }, { offset: 1, color: '#1a1a2e' }])
-                            : '#3498db'
+                        color: new echarts.graphic.LinearGradient(1, 0, 0, 0, [
+                            { offset: 0, color: 'rgba(52, 152, 219, 0.7)' }, // 渐变色调透明一些
+                            { offset: 1, color: 'rgba(52, 152, 219, 1)' }
+                        ])
                     },
-                    emphasis: { itemStyle: { color: '#e94560' } }
-                }]
+                    emphasis: { itemStyle: { color: '#e94560' } },
+                    label: { // 新增：直接在图上显示数值
+                        show: true,
+                        position: 'right',
+                        fontWeight: 'bold',
+                        color: 'var(--primary-color)',
+                        formatter: '{c}'
+                    }
+                }],
+                animationEasing: 'cubicInOut', // 新增：动画效果
+                animationDuration: 1000
             };
             trendsChart.setOption(chartOption);
             window.addEventListener('resize', () => trendsChart.resize());
