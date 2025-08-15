@@ -653,7 +653,7 @@ footer {
     font-weight: 600;
     margin-top: 1.5em; /* 进一步减少顶部间距 */
     margin-bottom: 0.5em; /* 进一步减少底部间距 */
-    padding-bottom: 0.3em; /* 增加下边距，为分割线留出空间 */
+    padding-bottom: 0.3em; /* 为分割线留出空间 */
     border-bottom: 1px solid var(--border-color); /* 添加细的灰色分割线 */
 }
 
@@ -733,4 +733,60 @@ footer {
     .btn {
         width: 100%;
     }
+}
+
+#trends-chart-section .panel-header {
+    margin-bottom: 0.5rem; /* 减小间距 */
+    padding-bottom: 0.5rem; /* 减小间距 */
+}
+
+/* High Importance News Section */
+.news-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.news-item {
+    background-color: var(--panel-bg-color);
+    border-radius: var(--border-radius);
+    padding: 15px;
+    margin-bottom: 10px;
+    box-shadow: var(--card-shadow);
+    transition: transform 0.2s ease-in-out;
+}
+
+.news-item:hover {
+    transform: translateY(-3px);
+}
+
+.news-title {
+    font-size: 1.1em;
+    font-weight: bold;
+    color: var(--primary-color);
+    text-decoration: none;
+    display: block;
+    margin-bottom: 5px;
+}
+
+.news-title:hover {
+    text-decoration: underline;
+}
+
+.news-meta {
+    font-size: 0.85em;
+    color: var(--text-color-secondary);
+    margin-bottom: 8px;
+}
+
+.news-summary {
+    font-size: 0.95em;
+    color: var(--text-color);
+    line-height: 1.5;
+}
+
+.news-time {
+    font-size: 0.85em; /* 字号调小 */
+    color: gray; /* 灰色字体 */
+    margin-top: 5px; /* 与标题之间留出一些间距 */
 }

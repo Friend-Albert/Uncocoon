@@ -65,3 +65,9 @@ class APICore:
             logger.error(f"生成报告任务发生严重错误: {e}", exc_info=True)
         finally:
             logger.info(f"--- [API任务结束] 为主题 '{topic}' 的报告生成 ---")
+
+    def get_high_importance_news(self, n: int = 10):
+        """
+        获取最近n条重要性为高的新闻。
+        """
+        return self.db.get_latest_high_importance_articles(n)

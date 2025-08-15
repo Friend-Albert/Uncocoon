@@ -428,6 +428,31 @@ class Database:
             logger.error(f"获取 top 5 重要未发送文章时出错: {e}")
             return []
 
+    def get_latest_high_importance_articles(self, n: int = 10) -> List[Dict[str, Any]]:
+        """
+        返回最近n条重要性为高的新闻的标题、发布时间、链接和摘要。
+
+        Args:
+            n (int): 要返回的文章数量。
+
+        Returns:
+            List[Dict[str, Any]]: 包含文章信息的字典列表。
+        """
+        sql = """
+            SELECT title, published_time, link, summary
+            FROM articles
+            WHERE importance = '高'
+            ORDER BY published_time DESC
+            LIMIT ?
+        """
+        try:
+            cursor = self.conn.execute(sql, (n,))
+            articles = [dict(row) for row in cursor.fetchall()]
+            return articles
+        except sqlite3.Error as e:
+            logger.error(f"获取最近 {n} 条重要性为高的文章时出错: {e}")
+            return []
+
     def mark_article_as_sent(self, article_id: int, sent_type: str):
         if sent_type not in ["briefing", "alert"]:
             raise ValueError("sent_type 必须是 'briefing' 或 'alert'")

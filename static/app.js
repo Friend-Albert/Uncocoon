@@ -66,10 +66,13 @@ document.addEventListener('DOMContentLoaded', () => {
     if (document.getElementById('briefings-list')) {
         initializeMainPage();
     }
-    else if (document.getElementById('trends-container')) {
+    else if (document.getElementById('trends-container') && document.getElementById('generate-report-section')) { // trends.html
         initializeTrendsPage();
     }
-    else if (document.getElementById('query-report-section')) { // Check for an element unique to report.html
+    else if (document.getElementById('trends-chart-section')) { // hot_trends.html
+        initializeHotTrendsPage();
+    }
+    else if (document.getElementById('query-report-section')) { // report.html
         initializeReportPage();
     }
 
@@ -79,7 +82,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const briefingsList = document.getElementById('briefings-list');
         const loadStatus = document.getElementById('load-status');
         const latestBriefingSection = document.getElementById('latest-briefing-section');
-        const trendsChartContainer = document.getElementById('trends-chart-container');
         const paginationControls = document.getElementById('pagination-controls');
         const prevButton = document.getElementById('prev-button');
         const nextButton = document.getElementById('next-button');
@@ -88,92 +90,6 @@ document.addEventListener('DOMContentLoaded', () => {
         let allBriefings = [];
         let historicalBriefings = [];
         let currentPage = 0;
-        let trendsChart = null;
-        const TRENDS_DEFAULT_LIMIT = 10;
-
-        const renderTrendsChart = (trends) => {
-            if (!trendsChartContainer) return;
-            if (!trends || trends.length === 0) {
-                trendsChartContainer.innerHTML = '<p class="status-message">暂无热点趋势数据。</p>';
-                return;
-            }
-            if (trendsChart) trendsChart.dispose();
-            
-            trendsChart = echarts.init(trendsChartContainer, currentTheme === 'dark' ? 'dark' : null);
-
-            const chartOption = {
-                backgroundColor: 'transparent',
-                tooltip: {
-                    trigger: 'axis',
-                    axisPointer: { type: 'shadow' },
-                    formatter: '{b}: <strong style="color: #e94560;">{c}</strong>' // 自定义Tooltip
-                },
-                grid: { left: '3%', right: '8%', bottom: '3%', containLabel: true }, // 给右侧留出数值空间
-                xAxis: { type: 'value', boundaryGap: [0, 0.01], splitLine: { show: false } }, // 隐藏X轴分割线
-                yAxis: {
-                    type: 'category',
-                    data: trends.map(t => t.industry_name).reverse(),
-                    axisLabel: {
-                        fontSize: 14,
-                        fontWeight: '500', // 从 bold 改为 500
-                        color: 'var(--text-color)' // 使用CSS变量
-                    },
-                    axisLine: { show: false }, // 隐藏Y轴线
-                    axisTick: { show: false } // 隐藏Y轴刻度
-                },
-                series: [{
-                    name: '热度分数',
-                    type: 'bar',
-                    data: trends.map(t => t.score).reverse(),
-                    itemStyle: {
-                        borderRadius: [0, 5, 5, 0],
-                        color: new echarts.graphic.LinearGradient(1, 0, 0, 0, [
-                            { offset: 0, color: 'rgba(52, 152, 219, 0.7)' }, // 渐变色调透明一些
-                            { offset: 1, color: 'rgba(52, 152, 219, 1)' }
-                        ])
-                    },
-                    emphasis: { itemStyle: { color: '#e94560' } },
-                    label: { // 新增：直接在图上显示数值
-                        show: true,
-                        position: 'right',
-                        fontWeight: 'bold',
-                        color: 'var(--primary-color)',
-                        formatter: '{c}'
-                    }
-                }],
-                animationEasing: 'cubicInOut', // 新增：动画效果
-                animationDuration: 1000
-            };
-            trendsChart.setOption(chartOption);
-            window.addEventListener('resize', () => trendsChart.resize());
-        };
-
-        const fetchAndRenderTrends = async () => {
-            const cacheKey = 'trendsData-top10';
-            const cachedItem = sessionStorage.getItem(cacheKey);
-
-            if (cachedItem) {
-                const { data, timestamp } = JSON.parse(cachedItem);
-                if (Date.now() - timestamp < CACHE_EXPIRATION_MS) {
-                    renderTrendsChart(data);
-                    return;
-                }
-            }
-
-            try {
-                const response = await fetch(`${API_BASE_URL}/trends?sort_by=score&limit=${TRENDS_DEFAULT_LIMIT}`);
-                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
-                const trends = await response.json();
-                
-                const itemToCache = { data: trends, timestamp: Date.now() };
-                sessionStorage.setItem(cacheKey, JSON.stringify(itemToCache));
-
-                renderTrendsChart(trends);
-            } catch (error) {
-                console.error('获取趋势数据失败:', error);
-                if(trendsChartContainer) trendsChartContainer.innerHTML = '<p class="status-message error">无法加载热点趋势图表。</p>';
-            }
-        };
         
         const showBriefingStatus = (message, type) => {
             if (!loadStatus) return;
@@ -330,7 +246,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         // Initial load for main page
-        fetchAndRenderTrends();
+        // Initial load for main page
         fetchAndCacheBriefings();
     }
 
@@ -399,10 +315,13 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             trendsContainer.innerHTML = '<div class="loading-placeholder">正在加载热点数据...</div>';
+            console.log(`Fetching trends with sortBy=${sortBy}`);
             try {
                 const response = await fetch(`${API_BASE_URL}/trends?sort_by=${sortBy}&limit=50`);
+                console.log('Trends API response status:', response.status);
                 if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
                 const trends = await response.json();
+                console.log('Fetched trends data:', trends);
                 
                 // Save to cache
                 const itemToCache = {
@@ -516,6 +435,144 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Initial load for the trends page
         fetchAndRenderAllTrends('score');
+    }
+
+    // --- HOT TRENDS PAGE LOGIC (for hot_trends.html) ---
+    function initializeHotTrendsPage() {
+        const trendsChartContainer = document.getElementById('trends-chart-container');
+        let trendsChart = null;
+        const TRENDS_DEFAULT_LIMIT = 10;
+
+        // New function to fetch and render high importance news
+        const fetchAndRenderHighImportanceNews = async () => {
+            const newsList = document.getElementById('high-importance-news-list');
+            if (!newsList) return;
+
+            newsList.innerHTML = '<div class="loading-placeholder">正在加载高重要性新闻...</div>';
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/high_importance_news`);
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                const news = await response.json();
+
+                newsList.innerHTML = ''; // Clear loading placeholder
+
+                if (news.length === 0) {
+                    newsList.innerHTML = '<p class="status-message">暂无高重要性新闻。</p>';
+                    return;
+                }
+
+                news.forEach(item => {
+                    const listItem = document.createElement('li');
+                    listItem.className = 'news-item';
+                    const formattedDate = new Date(item.published_time).toLocaleString('zh-CN', {
+                        year: 'numeric', month: 'numeric', day: 'numeric',
+                        hour: '2-digit', minute: '2-digit', hour12: false
+                    });
+
+                    listItem.innerHTML = `
+                        <a href="${item.link}" target="_blank" rel="noopener noreferrer" class="news-title">${item.title} <span class="news-time">${formattedDate}</span></a>
+                        <p class="news-summary">${item.summary}</p>
+                    `;
+                    newsList.appendChild(listItem);
+                });
+
+            } catch (error) {
+                console.error('获取高重要性新闻失败:', error);
+                newsList.innerHTML = '<p class="status-message error">无法加载高重要性新闻。</p>';
+            }
+        };
+
+        const renderTrendsChart = (trends) => {
+            if (!trendsChartContainer) return;
+            if (!trends || trends.length === 0) {
+                trendsChartContainer.innerHTML = '<p class="status-message">暂无热点趋势数据。</p>';
+                return;
+            }
+            if (trendsChart) trendsChart.dispose();
+            
+            trendsChart = echarts.init(trendsChartContainer, currentTheme === 'dark' ? 'dark' : null);
+
+            const chartOption = {
+                backgroundColor: 'transparent',
+                tooltip: {
+                    trigger: 'axis',
+                    axisPointer: { type: 'shadow' },
+                    formatter: '{b}: <strong style="color: #e94560;">{c}</strong>' // 自定义Tooltip
+                },
+                grid: { left: '3%', right: '8%', bottom: '3%', containLabel: true }, // 给右侧留出数值空间
+                xAxis: { type: 'value', boundaryGap: [0, 0.01], splitLine: { show: false } }, // 隐藏X轴分割线
+                yAxis: {
+                    type: 'category',
+                    data: trends.map(t => t.industry_name).reverse(),
+                    axisLabel: {
+                        fontSize: 14,
+                        fontWeight: '500', // 从 bold 改为 500
+                        color: 'var(--text-color)' // 使用CSS变量
+                    },
+                    axisLine: { show: false }, // 隐藏Y轴线
+                    axisTick: { show: false } // 隐藏Y轴刻度
+                },
+                series: [{
+                    name: '热度分数',
+                    type: 'bar',
+                    data: trends.map(t => t.score).reverse(),
+                    itemStyle: {
+                        borderRadius: [0, 5, 5, 0],
+                        color: new echarts.graphic.LinearGradient(1, 0, 0, 0, [
+                            { offset: 0, color: 'rgba(52, 152, 219, 0.7)' }, // 渐变色调透明一些
+                            { offset: 1, color: 'rgba(52, 152, 219, 1)' }
+                        ])
+                    },
+                    emphasis: { itemStyle: { color: '#e94560' } },
+                    label: { // 新增：直接在图上显示数值
+                        show: true,
+                        position: 'right',
+                        fontWeight: 'bold',
+                        color: 'var(--primary-color)',
+                        formatter: '{c}'
+                    }
+                }],
+                animationEasing: 'cubicInOut', // 新增：动画效果
+                animationDuration: 1000
+            };
+            trendsChart.setOption(chartOption);
+            window.addEventListener('resize', () => trendsChart.resize());
+        };
+
+        const fetchAndRenderTrends = async () => {
+            const cacheKey = 'trendsData-top10';
+            const cachedItem = sessionStorage.getItem(cacheKey);
+
+            if (cachedItem) {
+                const { data, timestamp } = JSON.parse(cachedItem);
+                if (Date.now() - timestamp < CACHE_EXPIRATION_MS) {
+                    renderTrendsChart(data);
+                    return;
+                }
+            }
+
+            try {
+                console.log('Fetching top 10 trends...');
+                const response = await fetch(`${API_BASE_URL}/trends?sort_by=score&limit=${TRENDS_DEFAULT_LIMIT}`);
+                console.log('Top 10 Trends API response status:', response.status);
+                if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                const trends = await response.json();
+                console.log('Fetched top 10 trends data:', trends);
+                
+                const itemToCache = { data: trends, timestamp: Date.now() };
+                sessionStorage.setItem(cacheKey, JSON.stringify(itemToCache));
+
+                renderTrendsChart(trends);
+            } catch (error) {
+                console.error('获取趋势数据失败:', error);
+                if(trendsChartContainer) trendsChartContainer.innerHTML = '<p class="status-message error">无法加载热点趋势图表。</p>';
+            }
+        };
+
+        // Initial load for hot trends page
+        fetchAndRenderTrends();
+        fetchAndRenderHighImportanceNews(); // Call the new function here
     }
 
     // --- REPORT PAGE LOGIC (for report.html) ---

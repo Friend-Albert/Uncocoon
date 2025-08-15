@@ -190,3 +190,15 @@ async def get_current_trends(
     """
     trends = core_agent.db.get_trend_scores(sort_by=sort_by, limit=limit)
     return trends
+
+
+@app.get("/api/v1/high_importance_news", tags=["News Retrieval"])
+async def get_high_importance_news(
+    n: int = Query(10, description="要返回的高重要性新闻数量", ge=1, le=50),
+    core_agent: APICore = Depends(get_core_agent),
+):
+    """
+    获取最近n条重要性为高的新闻的标题、发布时间、链接和摘要。
+    """
+    news = core_agent.get_high_importance_news(n=n)
+    return news

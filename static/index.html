@@ -9,16 +9,16 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    
 </head>
 <body>
-    <div class="container">
-        <header>
+    <header>
         <div class="container">
             <a href="index.html" class="logo">Uncocoon</a>
             <nav>
                 <a href="index.html" class="active">宏观简报</a>
                 <a href="trends.html">热点趋势</a>
+                <a href="hot_trends.html">实时热点</a>
                 <a href="report.html">报告中心</a>
             </nav>
             <button id="theme-switcher" class="theme-switcher" title="切换主题">
@@ -29,15 +29,7 @@
     </header>
 
         <main>
-            <section id="trends-chart-section" class="dashboard-panel">
-                <div class="panel-header">
-                    <h2>Top 10 热门趋势</h2>
-                    <a href="trends.html" class="view-all-link">查看全部 &raquo;</a>
-                </div>
-                <div id="trends-chart-container" class="panel-content">
-                    <!-- ECharts 柱状图将由JavaScript动态加载 -->
-                </div>
-            </section>
+            <div class="container">
 
             <section id="latest-briefing-section" class="dashboard-panel">
                  <!-- 最新简报将由JavaScript动态加载 -->
@@ -64,6 +56,7 @@
                 </div>
                 <div id="load-status" class="status-message" aria-live="polite"></div>
             </section>
+        </div>
         </main>
 
         <footer class="footer">
