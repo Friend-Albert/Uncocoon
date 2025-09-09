@@ -32,13 +32,19 @@ def processor_instance_and_mock_side_effect():
             "uncocoon.llm_processor.get_config_manager",
             return_value=mock_config_manager,
         ),
-        patch("uncocoon.llm_processor.Article") as mock_article_class,
+        patch("uncocoon.llm_processor.requests.get") as mock_requests_get,
+        patch("uncocoon.llm_processor.trafilatura.extract") as mock_trafilatura_extract,
     ):
-        mock_article_instance = MagicMock()
-        mock_article_instance.download.return_value = None
-        mock_article_instance.parse.return_value = None
-        mock_article_instance.text = "This is the mocked full text of the article."
-        mock_article_class.return_value = mock_article_instance
+        # 配置 requests.get 的模拟
+        mock_response = MagicMock()
+        mock_response.raise_for_status.return_value = None
+        mock_response.text = "<html><body>Mocked HTML</body></html>"
+        mock_requests_get.return_value = mock_response
+
+        # 配置 trafilatura.extract 的模拟
+        mock_trafilatura_extract.return_value = (
+            "This is the mocked full text of the article."
+        )
 
         with patch("builtins.open", unittest.mock.mock_open(read_data="dummy prompt")):
             processor = LLMProcessor()

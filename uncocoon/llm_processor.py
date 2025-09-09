@@ -5,7 +5,8 @@ import os
 from typing import Any, Dict, List, Optional, Tuple
 
 import openai
-from newspaper import Article, Config
+import requests
+import trafilatura
 
 from uncocoon.config import get_config_manager
 
@@ -33,30 +34,6 @@ class LLMProcessor:
             initial_stats (Optional[Dict[str, Any]]): 用于初始化统计信息的可选字典。
                          格式应为: {'total_usage': {...}, 'article_stats': {...}}
         """
-        # --- 修复 newspaper3k 的临时目录问题 ---
-        newspaper_cache_dir = "/tmp/.newspaper_scraper/"
-        if not os.path.exists(newspaper_cache_dir):
-            try:
-                os.makedirs(newspaper_cache_dir, exist_ok=True)
-                logger.info(
-                    f"已成功创建 newspaper3k 所需的临时目录: {newspaper_cache_dir}"
-                )
-            except OSError as e:
-                logger.warning(
-                    f"创建 newspaper3k 临时目录 {newspaper_cache_dir} 失败: {e}"
-                )
-
-        # 配置 newspaper
-        self.newspaper_config = Config()
-        self.newspaper_config.request_timeout = 10
-        self.newspaper_config.browser_user_agent = (
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) "
-            "Chrome/126.0.0.0 Safari/537.36"
-        )
-        self.newspaper_config.memoize_articles = False
-        self.newspaper_config.fetch_images = False
-
         # 初始化统计信息
         if initial_stats:
             self.total_usage = initial_stats["total_usage"]
@@ -110,16 +87,37 @@ class LLMProcessor:
             return f.read()
 
     def _fetch_article_content(self, url: str, max_length: int = 4000) -> str:
-        """
-        从 URL 智能提取文章正文内容。
-        """
         try:
-            article = Article(url, config=self.newspaper_config, language="zh")
-            article.download()
-            article.parse()
-            return article.text[:max_length]
+            # 使用 requests 获取页面，设置超时和伪装的 User-Agent
+            response = requests.get(
+                url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15
+            )
+            response.raise_for_status()  # 如果请求失败(如 404, 500), 则抛出异常
+
+            # 关键修复：显式地使用根据内容推测出的编码，解决中文乱码问题
+            response.encoding = response.apparent_encoding
+            html_content = response.text
+
+            # 使用 trafilatura 提取正文，不包括评论和表格
+            text = trafilatura.extract(
+                html_content, include_comments=False, include_tables=False
+            )
+
+            # 检查空返回，并记录警告
+            if not text:
+                logger.warning(f"trafilatura 提取内容为空 (URL: {url})")
+                return ""
+
+            # 截断到最大长度并返回
+            return text[:max_length]
+
+        except requests.exceptions.RequestException as e:
+            logger.error(f"请求文章失败 (URL: {url}): {e}")
+            return ""
         except Exception as e:
-            logger.warning(f"使用 newspaper3k 提取文章正文失败 (URL: {url}): {e}")
+            logger.error(
+                f"使用 trafilatura 提取文章正文时发生未知错误 (URL: {url}): {e}"
+            )
             return ""
 
     def process_single_article(
