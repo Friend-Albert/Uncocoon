@@ -1,245 +1,151 @@
-# /Users/carpediem/project/SmartBrief/notifier.py
-
+import base64
+import hashlib
+import hmac
 import json
-import os
-import smtplib
 import time
-from datetime import datetime
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
-from typing import Any, Dict, List
+from typing import Any, Dict
+
+import requests
 
 from uncocoon.config import get_config_manager
-
-# Import the shared logger
 from uncocoon.logger_config import logger
 
 
 class Notifier:
     """
-    负责通过邮件发送通知和简报。
+    负责通过飞书机器人发送通知和简报。
     """
 
     def __init__(self):
         """
         初始化 Notifier 实例。
         """
-
-    def _send_email(self, subject: str, html_content: str) -> bool:
-        """
-        连接到 SMTP 服务器并发送邮件。
-
-        Args:
-            subject (str): 邮件主题。
-            html_content (str): 邮件内容的 HTML 格式。
-
-        Returns:
-            bool: 如果邮件发送成功，返回 True，否则返回 False。
-        """
         config_manager = get_config_manager()
-        smtp_config = config_manager.get("smtp", {})
-        server_addr = smtp_config.get("server")
-        use_ssl = smtp_config.get("ssl", True)
-        default_port = 465 if use_ssl else 587
-        port = smtp_config.get("port", default_port)
-        username = smtp_config.get("username")
-        password = smtp_config.get("password")
-        sender_email = smtp_config.get("sender_email")
-        receiver_email = smtp_config.get("receiver_email")
+        notifier_config = config_manager.get("notifier", {})
+        self.webhook_url = notifier_config.get("feishu_webhook_url")
+        self.signing_secret = notifier_config.get("feishu_signing_secret")
+        self.session = requests.Session()
 
-        if not all(
-            [server_addr, port, username, password, sender_email, receiver_email]
-        ):
-            logger.error("SMTP 配置不完整，无法发送邮件。")
-            return False
-
-        # Ensure receiver_email is a list
-        receivers = (
-            receiver_email if isinstance(receiver_email, list) else [receiver_email]
-        )
-        if not receivers:
-            logger.error("收件人列表为空，无法发送邮件。")
-            return False
-
-        message = MIMEMultipart("alternative")
-        message["Subject"] = subject
-        message["From"] = sender_email
-        message["To"] = ", ".join(receivers)  # Join list into a comma-separated string
-
-        # 创建 HTML 部分
-        part = MIMEText(html_content, "html", "utf-8")
-        message.attach(part)
-
-        try:
-            # 根据 SSL 配置选择不同的 SMTP 连接方式
-            if use_ssl:
-                # 使用 SMTP_SSL，连接已加密
-                with smtplib.SMTP_SSL(server_addr, port) as server:
-                    server.login(username, password)
-                    server.sendmail(sender_email, receivers, message.as_string())
-            else:
-                # 使用标准 SMTP，然后升级到 TLS
-                with smtplib.SMTP(server_addr, port) as server:
-                    server.starttls()  # 启用安全传输模式
-                    server.login(username, password)
-                    server.sendmail(sender_email, receivers, message.as_string())
-            logger.info(f"邮件已成功发送至 {len(receivers)} 个收件人，主题: {subject}")
-            return True
-        except Exception as e:
-            logger.error(f"发送邮件时出错: {e}")
-            return False
-
-    def _save_briefing_as_json(self, briefing_data: Dict[str, Any]):
+    def _generate_sign(self, timestamp: int) -> str:
         """
-        将结构化的简报数据保存为 JSON 文件。
+        根据时间戳和密钥生成飞书机器人所需的安全签名。
         """
-        try:
-            now = datetime.fromisoformat(briefing_data["generation_date"])
-            year = now.strftime("%Y")
-            month = now.strftime("%m")
-            day = now.strftime("%d")
-            time_str = now.strftime("%H%M%S")
+        string_to_sign = f"{timestamp}\n{self.signing_secret}"
+        hmac_code = hmac.new(string_to_sign.encode("utf-8"), digestmod=hashlib.sha256).digest()
+        sign = base64.b64encode(hmac_code).decode("utf-8")
+        return sign
 
-            dir_path = os.path.join("brief", year, month)
-            os.makedirs(dir_path, exist_ok=True)
-
-            file_name = f"{month}-{day}-{time_str}.json"
-            file_path = os.path.join(dir_path, file_name)
-
-            with open(file_path, "w", encoding="utf-8") as f:
-                json.dump(briefing_data, f, ensure_ascii=False, indent=2)
-
-            logger.info(f"简报已成功保存至 {file_path}")
-        except Exception as e:
-            logger.error(f"保存简报JSON文件时发生错误: {e}", exc_info=True)
-
-    def send_scheduled_briefing(
-        self,
-        analysis: Dict[str, Any],
-        articles: List[Dict[str, Any]],
-        usage_data: Dict[str, int],
-        estimated_cost: float,
-        processed_article_counts: Dict[str, int],
-        importance_score: int,
-    ):
+    def _format_card(self, briefing_data: Dict[str, Any]) -> Dict[str, Any]:
         """
-        格式化并发送每日的定时简报，并带有重试机制。
-        成功发送后，将简报的核心数据保存为 JSON 文件。
-
-        Args:
-            analysis (Dict[str, Any]): 包含 'review' 和 'focus_points' 的宏观分析。
-            articles (List[Dict[str, Any]]): 要包含在简报中的新闻列表。
-            usage_data (Dict[str, int]): 包含 prompt 和 completion token 数的字典。
-            estimated_cost (float): 本次简报生成的预估花费。
-            importance_score (int): 计算出的简报重要性总分。
-
-        Returns:
-            bool: 如果邮件发送成功，返回 True，否则返回 False。
+        将简报数据格式化为飞书消息卡片JSON。
         """
-        now = datetime.now()
-        today_str = now.strftime("%Y-%m-%d")
-        subject = f"科技财经简报 - {today_str}"
-        total_tokens = usage_data.get("prompt_tokens", 0) + usage_data.get(
-            "completion_tokens", 0
-        )
+        analysis = briefing_data.get("analysis", {})
+        articles = briefing_data.get("articles", [])
+        usage_data = briefing_data.get("usage_data", {})
+        estimated_cost = briefing_data.get("estimated_cost", 0)
+        today_str = briefing_data.get("date", "")
 
-        # --- 构建统计信息字符串 ---
-        total_processed = sum(processed_article_counts.values())
-        processed_counts_html_str = (
-            f"本周期内共分析了 <b>{total_processed}</b> 篇文章 "
-            f"({processed_article_counts})。"
-        )
+        header = {
+            "template": "blue",
+            "title": {"content": f"🚀 科技财经简报 - {today_str}", "tag": "plain_text"},
+        }
 
-        # --- 构建 HTML 内容 ---
-        html = f"""
-        <html>
-        <head>
-            <style>
-                body {{ font-family: Arial, sans-serif; margin: 20px; color: #333; }}
-                h1, h2 {{ color: #1a73e8; }}
-                .review, .focus, .news-section {{ margin-bottom: 30px; }}
-                .article {{
-                    border-left: 3px solid #ddd;
-                    padding-left: 15px;
-                    margin-bottom: 15px;
-                }}
-                .high {{ border-left-color: #d93025; }}
-                .medium {{ border-left-color: #f29900; }}
-                .low {{ border-left-color: #1e8e3e; }}
-                a {{ color: #1a73e8; text-decoration: none; }}
-                a:hover {{ text-decoration: underline; }}
-                .cost-info {{
-                    font-size: 0.9em; color: #666; margin-top: 20px;
-                    border-top: 1px solid #eee; padding-top: 10px;
-                }}
-            </style>
-        </head>
-        <body>
-            <h1>科技财经简报 - {today_str}</h1>
+        review_element = {
+            "tag": "div",
+            "text": {
+                "content": f"**本期时事简评**\n{analysis.get('review', 'N/A')}",
+                "tag": "lark_md",
+            },
+        }
 
-            <div class="review">
-                <h2>本期时事简评</h2>
-                <p>{analysis.get("review", "N/A")}</p>
-            </div>
+        focus_points_content = "**未来关注点**\n"
+        focus_points = analysis.get("focus_points", [])
+        if focus_points:
+            for point in focus_points:
+                focus_points_content += f"- **{point.get('point', '')}**: {point.get('reason', '')}\n"
+        else:
+            focus_points_content += "无"
+        focus_element = {
+            "tag": "div",
+            "text": {"content": focus_points_content, "tag": "lark_md"},
+        }
 
-            <div class="focus">
-                <h2>未来关注点</h2>
-                <ul>
-        """
-        for point in analysis.get("focus_points", []):
-            html += (
-                f"<li><b>{point.get('point', '')}</b>: {point.get('reason', '')}</li>"
-            )
-        html += """
-                </ul>
-            </div>
-
-            <div class="news-section">
-                <h2>新闻精选</h2>
-        """
-        for article in articles:
-            importance_class = article.get("importance", "low").lower()
-            html += f"""
-                <div class="article {importance_class}">
-                    <h3>{article["title"]}</h3>
-                    <p><b>简介:</b> {article["summary"]}</p>
-                    <p><a href=\"{article["link"]}\">阅读原文</a></p>
-                </div>
-            """
-        html += f"""
-            </div>
-            <div class="cost-info">
-                <p>{processed_counts_html_str}</p>
-                <p>本次简报生成消耗：总计 <b>{total_tokens}</b> tokens,
-                   预估花费 <b>${estimated_cost:.4f}</b>。</p>
-            </div>
-        </body>
-        </html>
-        """
-
-        max_retries = 3
-        for attempt in range(max_retries):
-            if self._send_email(subject, html):
-                # 邮件发送成功后，保存JSON文件
-                briefing_data = {
-                    "generation_date": now.isoformat(),
-                    "importance_score": importance_score,
-                    "token_usage": {
-                        "prompt_tokens": usage_data.get("prompt_tokens", 0),
-                        "completion_tokens": usage_data.get("completion_tokens", 0),
-                    },
-                    "briefing": analysis,
+        article_elements = []
+        if articles:
+            article_elements.append({"tag": "hr"})
+            article_elements.append(
+                {
+                    "tag": "div",
+                    "text": {"content": "**新闻精选**", "tag": "lark_md"},
                 }
-                self._save_briefing_as_json(briefing_data)
-                return True
-            if attempt < max_retries - 1:
-                # 使用指数退避策略
-                wait_time = 2**attempt
-                logger.warning(
-                    f"邮件发送失败，将在 {wait_time} 秒后重试... "
-                    f"(第 {attempt + 2}/{max_retries} 次尝试)"
+            )
+            for article in articles:
+                article_text = (
+                    f"[{article['title']}]({article['link']})\n" f"<font color='grey'>摘要: {article['summary']}</font>"
                 )
-                time.sleep(wait_time)
+                article_elements.append(
+                    {
+                        "tag": "div",
+                        "text": {"content": article_text, "tag": "lark_md"},
+                    }
+                )
 
-        logger.error(f"邮件发送失败，已达到最大重试次数 ({max_retries})。")
-        return False
+        total_tokens = usage_data.get("prompt_tokens", 0) + usage_data.get("completion_tokens", 0)
+        stat_text = f"本次消耗: {total_tokens} tokens | " f"预估成本: ${estimated_cost:.4f}"
+        stat_element = {
+            "tag": "note",
+            "elements": [{"content": stat_text, "tag": "plain_text"}],
+        }
+
+        card = {
+            "config": {"wide_screen_mode": True},
+            "header": header,
+            "elements": [
+                review_element,
+                focus_element,
+                *article_elements,
+                {"tag": "hr"},
+                stat_element,
+            ],
+        }
+        return card
+
+    def send_briefing_card(self, briefing_data: Dict[str, Any]) -> bool:
+        """
+        发送结构化的简报数据到飞书。
+        """
+        if not self.webhook_url:
+            logger.warning("飞书 Webhook URL 未配置，跳过发送。")
+            return False
+
+        card_payload = self._format_card(briefing_data)
+        payload = {"msg_type": "interactive", "card": card_payload}
+
+        # 如果配置了签名密钥，则计算并添加签名
+        if self.signing_secret:
+            timestamp = int(time.time())
+            sign = self._generate_sign(timestamp)
+            payload["timestamp"] = timestamp
+            payload["sign"] = sign
+
+        try:
+            response = self.session.post(
+                self.webhook_url,
+                headers={"Content-Type": "application/json"},
+                data=json.dumps(payload),
+                timeout=10,
+            )
+            response.raise_for_status()
+            result = response.json()
+            if result.get("StatusCode") == 0 or result.get("code") == 0:
+                logger.info("简报已成功发送至飞书。")
+                return True
+            else:
+                logger.error(f"发送飞书消息失败，API响应: {result}")
+                return False
+        except requests.exceptions.RequestException as e:
+            logger.error(f"发送飞书消息时发生网络错误: {e}")
+            return False
+        except Exception as e:
+            logger.error(f"发送飞书消息时发生未知错误: {e}", exc_info=True)
+            return False

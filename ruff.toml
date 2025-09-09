@@ -3,7 +3,7 @@
 # 规则列表: https://docs.astral.sh/ruff/rules/
 
 # 设置单行最大长度, 与 Black 默认值保持一致.
-line-length = 88
+line-length = 120
 
 # 排除常见的无需检查的目录.
 exclude = [

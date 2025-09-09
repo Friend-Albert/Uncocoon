@@ -48,18 +48,13 @@ scheduler:
     - "12:30"
     - "21:00"
 
-# 邮件推送配置 (SMTP)
-smtp:
-  server: YOUR_SMTP_SERVER       # e.g., smtp.163.com, smtp.gmail.com
-  port: YOUR_SMTP_PORT           # e.g., 465 (SSL) or 587 (TLS)
-  ssl: true/false                # 是否使用 SSL/TLS
-  username: YOUR_SMTP_USERNAME   # 你的邮箱用户名
-  password: YOUR_SMTP_PASSWORD   # 你的邮箱授权码或密码 (对于 Gmail, 使用 "App Password")
-  sender_email: YOUR_SENDER_EMAIL # 发件人邮箱
-  receiver_email:
-   - "YOUR_RECEIVER_EMAIL_1"
-   - "YOUR_RECEIVER_EMAIL_2"
-   # ... 添加更多收件人邮箱
+# (可选) 推送通知配置
+notifier:
+  # 飞书 (Lark) 机器人 Webhook URL。如果留空，则不发送任何通知。
+  # 获取方式: 在飞书群聊中 -> 添加机器人 -> 自定义机器人 -> 获取Webhook URL
+  feishu_webhook_url: "YOUR_FEISHU_WEBHOOK_URL" # e.g., https://open.feishu.cn/open-apis/bot/v2/hook/your_unique_key
+  # 飞书机器人的签名校验密钥。如果你的机器人开启了签名校验，此为必填项。
+  feishu_signing_secret: "YOUR_FEISHU_SIGNING_SECRET"
 
 # (可选) 成本估算配置 (美元/每百万token)
 costs:

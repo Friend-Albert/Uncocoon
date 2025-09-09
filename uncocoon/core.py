@@ -38,9 +38,7 @@ class CostEstimator:
 
         model_costs = costs[model]
         prompt_cost = (prompt_tokens / 1_000_000) * model_costs.get("prompt_cost", 0)
-        completion_cost = (completion_tokens / 1_000_000) * model_costs.get(
-            "completion_cost", 0
-        )
+        completion_cost = (completion_tokens / 1_000_000) * model_costs.get("completion_cost", 0)
         return prompt_cost + completion_cost
 
 
@@ -76,12 +74,8 @@ class SmartBriefCore:
             unsent_articles = self.db.get_unsent_articles_for_briefing()
 
             for article in unsent_articles:
-                initial_stats["total_usage"]["prompt_tokens"] += article.get(
-                    "prompt_tokens", 0
-                )
-                initial_stats["total_usage"]["completion_tokens"] += article.get(
-                    "completion_tokens", 0
-                )
+                initial_stats["total_usage"]["prompt_tokens"] += article.get("prompt_tokens", 0)
+                initial_stats["total_usage"]["completion_tokens"] += article.get("completion_tokens", 0)
 
                 # 统计各重要性级别的文章数量
                 ipt_dict = {
@@ -133,21 +127,15 @@ class SmartBriefCore:
                     )
 
                 if llm_result:
-                    total_tokens = usage_data.get("prompt_tokens", 0) + usage_data.get(
-                        "completion_tokens", 0
-                    )
-                    article_id = self.db.save_processed_article(
-                        article, llm_result, usage_data, full_content
-                    )
+                    total_tokens = usage_data.get("prompt_tokens", 0) + usage_data.get("completion_tokens", 0)
+                    article_id = self.db.save_processed_article(article, llm_result, usage_data, full_content)
 
                     if article_id:
                         processed_in_this_run += 1
                         # 启用文章摘要的向量化存储
                         summary_for_embedding = llm_result.get("summary")
                         if summary_for_embedding:
-                            self.vector_store.add_article(
-                                article_id, summary_for_embedding
-                            )
+                            self.vector_store.add_article(article_id, summary_for_embedding)
 
                         # 将提取的实体传递给 TrendAnalyzer
                         entities = llm_result.get("entities", [])
@@ -224,14 +212,17 @@ class SmartBriefCore:
             )
             important_5 = self.db.get_top_important_unsent_articles()
 
-            is_success = self.notifier.send_scheduled_briefing(
-                analysis,
-                important_5,
-                usage_data,
-                briefing_cost,
-                processed_article_counts,
-                importance_score,
-            )
+            # 将所有简报所需数据打包到一个字典中
+            briefing_data = {
+                "analysis": analysis,
+                "articles": important_5,
+                "usage_data": usage_data,
+                "estimated_cost": briefing_cost,
+                "processed_article_counts": processed_article_counts,
+                "date": datetime.now().strftime("%Y-%m-%d"),
+            }
+
+            is_success = self.notifier.send_briefing_card(briefing_data)
 
             if is_success:
                 for article in articles_for_briefing:
@@ -290,9 +281,7 @@ class SmartBriefCore:
                     logger.info("已成功从主数据库中删除旧文章记录。")
 
                 except Exception as e:
-                    logger.error(
-                        f"清理旧文章时，删除向量失败，任务中止: {e}", exc_info=True
-                    )
+                    logger.error(f"清理旧文章时，删除向量失败，任务中止: {e}", exc_info=True)
 
         except Exception as e:
             logger.error(f"获取旧文章ID时发生错误: {e}", exc_info=True)
@@ -311,9 +300,7 @@ class SmartBriefCore:
 
     def delete_old_dedup_links_task(self):
         """从去重数据库中删除旧链接。"""
-        retention_days = self.config_manager.get("deduplication_db", {}).get(
-            "retention_days", 7
-        )
+        retention_days = self.config_manager.get("deduplication_db", {}).get("retention_days", 7)
         logger.info(f"--- [任务开始] 删除 {retention_days} 天前的旧去重链接 ---")
         self.dedup_db.delete_old_links(retention_days)
         logger.info("--- [任务结束] ---")
@@ -343,15 +330,10 @@ class SmartBriefCore:
 
         # 3. 检查实体数量是否达到阈值
         if len(orphan_data) < MIN_ENTITIES_FOR_CLUSTERING:
-            logger.info(
-                f"孤儿实体数量 ({len(orphan_data)}) 未达到聚类阈值 "
-                f"({MIN_ENTITIES_FOR_CLUSTERING})，跳过。"
-            )
+            logger.info(f"孤儿实体数量 ({len(orphan_data)}) 未达到聚类阈值 " f"({MIN_ENTITIES_FOR_CLUSTERING})，跳过。")
             return
 
-        logger.info(
-            f"孤儿实体数量达到阈值，开始执行聚类分析 ({len(orphan_data)} 个实体)。"
-        )
+        logger.info(f"孤儿实体数量达到阈值，开始执行聚类分析 ({len(orphan_data)} 个实体)。")
         entities = list(orphan_data.keys())
         vectors = np.array(list(orphan_data.values()))
 
@@ -360,9 +342,7 @@ class SmartBriefCore:
 
         # 4. 执行DBSCAN聚类
         try:
-            clustering = DBSCAN(
-                eps=DBSCAN_EPS, min_samples=MIN_CLUSTER_SIZE, metric="cosine"
-            ).fit(vectors)
+            clustering = DBSCAN(eps=DBSCAN_EPS, min_samples=MIN_CLUSTER_SIZE, metric="cosine").fit(vectors)
             labels = clustering.labels_
 
             # --- 核心逻辑修改：识别噪声点并准备更新数据 ---
@@ -391,26 +371,18 @@ class SmartBriefCore:
 
             new_trends_added = 0
             for label in unique_labels:
-                cluster_indices = [
-                    i
-                    for i, current_label in enumerate(labels)
-                    if current_label == label
-                ]
+                cluster_indices = [i for i, current_label in enumerate(labels) if current_label == label]
                 cluster_entities = [entities[i] for i in cluster_indices]
 
                 # --- LLM预审，判断簇是否连贯 ---
-                is_coherent, reason = self.processor.is_cluster_coherent(
-                    cluster_entities
-                )
+                is_coherent, reason = self.processor.is_cluster_coherent(cluster_entities)
                 if not is_coherent:
                     logger.info(f"簇 {label} 未通过连贯性预审，已跳过。原因: {reason}")
                     # 注意：即使跳过，这些实体也算被“处理”过了，不会放回 remaining_data
                     continue
 
                 logger.info(f"簇 {label} 通过连贯性预审。原因: {reason}")
-                analysis_result = self.processor.get_trend_analysis_for_cluster(
-                    cluster_entities
-                )
+                analysis_result = self.processor.get_trend_analysis_for_cluster(cluster_entities)
 
                 if not analysis_result or not analysis_result.get("proposed_name"):
                     logger.warning(f"AI分析失败或未返回有效名称，跳过簇 {label}。")
@@ -420,16 +392,11 @@ class SmartBriefCore:
 
                 # --- 核心逻辑修改：为新的趋势概念生成专属的嵌入向量 ---
                 logger.debug(f"为新趋势 '{new_trend_name}' 生成专属嵌入向量...")
-                trend_description = (
-                    f"{analysis_result['proposed_name']}: "
-                    f"{analysis_result['insight_summary']}"
-                )
+                trend_description = f"{analysis_result['proposed_name']}: " f"{analysis_result['insight_summary']}"
                 new_vector = self.processor.get_embedding(trend_description)
 
                 if new_vector is None:
-                    logger.error(
-                        f"未能为新趋势 '{new_trend_name}' 生成嵌入向量，跳过。"
-                    )
+                    logger.error(f"未能为新趋势 '{new_trend_name}' 生成嵌入向量，跳过。")
                     continue
 
                 new_vector_np = np.array(new_vector, dtype=np.float32)
@@ -439,8 +406,7 @@ class SmartBriefCore:
                 for existing_name, existing_vector_np in industry_vectors.items():
                     # 计算余弦相似度
                     similarity = np.dot(new_vector_np, existing_vector_np) / (
-                        np.linalg.norm(new_vector_np)
-                        * np.linalg.norm(existing_vector_np)
+                        np.linalg.norm(new_vector_np) * np.linalg.norm(existing_vector_np)
                     )
                     if similarity > TREND_SIMILARITY_THRESHOLD:
                         logger.info(
@@ -485,10 +451,7 @@ class SmartBriefCore:
                             self.db.delete_trend(trend_name)
                             logger.warning(f"已驱逐趋势: {trend_name}")
                         else:
-                            logger.warning(
-                                f"尝试驱逐趋势 '{trend_name}'，但在向量字典中未找到，"
-                                f"可能已被删除。"
-                            )
+                            logger.warning(f"尝试驱逐趋势 '{trend_name}'，但在向量字典中未找到，" f"可能已被删除。")
 
             # 7. 持久化更新后的主趋势向量文件
             self.trend_analyzer.save_industry_vectors(industry_vectors)
@@ -517,8 +480,6 @@ class SmartBriefCore:
             # 将剩余的噪声点写回文件，供下次使用
             with open(UNMATCHED_ENTITIES_PATH, "wb") as f:
                 pickle.dump(remaining_data, f)
-            logger.info(
-                f"已将 {len(remaining_data)} 个噪声实体保存回孤儿文件，供下次聚类。"
-            )
+            logger.info(f"已将 {len(remaining_data)} 个噪声实体保存回孤儿文件，供下次聚类。")
         except IOError as e:
             logger.error(f"更新孤儿实体文件时出错: {e}")
