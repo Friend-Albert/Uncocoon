@@ -149,3 +149,72 @@ class Notifier:
         except Exception as e:
             logger.error(f"发送飞书消息时发生未知错误: {e}", exc_info=True)
             return False
+
+    def send_single_article_notification(self, title: str, summary: str, link: str, importance: str) -> bool:
+        """
+        发送单篇重要文章的通知到飞书。
+        """
+        if not self.webhook_url:
+            logger.warning("飞书 Webhook URL 未配置，跳过发送单篇文章通知。")
+            return False
+
+        # 构造单篇文章卡片
+        card_payload = {
+            "config": {"wide_screen_mode": True},
+            "header": {
+                "template": "red",  # 高重要性用红色
+                "title": {"content": f"🚨 高重要性新闻: {title}", "tag": "plain_text"},
+            },
+            "elements": [
+                {
+                    "tag": "div",
+                    "text": {
+                        "content": f"**摘要**: {summary}\n**重要性**: {importance}",
+                        "tag": "lark_md",
+                    },
+                },
+                {"tag": "hr"},
+                {
+                    "tag": "action",
+                    "actions": [
+                        {
+                            "tag": "button",
+                            "text": {"content": "阅读原文", "tag": "plain_text"},
+                            "url": link,
+                            "type": "primary",
+                        }
+                    ],
+                },
+            ],
+        }
+
+        payload = {"msg_type": "interactive", "card": card_payload}
+
+        # 如果配置了签名密钥，则计算并添加签名
+        if self.signing_secret:
+            timestamp = int(time.time())
+            sign = self._generate_sign(timestamp)
+            payload["timestamp"] = timestamp
+            payload["sign"] = sign
+
+        try:
+            response = self.session.post(
+                self.webhook_url,
+                headers={"Content-Type": "application/json"},
+                data=json.dumps(payload),
+                timeout=10,
+            )
+            response.raise_for_status()
+            result = response.json()
+            if result.get("StatusCode") == 0 or result.get("code") == 0:
+                logger.info(f"单篇文章通知已成功发送至飞书 (标题: {title})。")
+                return True
+            else:
+                logger.error(f"发送单篇文章通知失败，API响应: {result}")
+                return False
+        except requests.exceptions.RequestException as e:
+            logger.error(f"发送单篇文章通知时发生网络错误: {e}")
+            return False
+        except Exception as e:
+            logger.error(f"发送单篇文章通知时发生未知错误: {e}", exc_info=True)
+            return False

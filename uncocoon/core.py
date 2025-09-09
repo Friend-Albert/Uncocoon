@@ -142,6 +142,16 @@ class SmartBriefCore:
                         for entity in entities:
                             self.trend_analyzer.add_entity(entity)
 
+                        # 如果重要性为“高”，则即时推送到飞书
+                        if llm_result.get("importance") == "高":
+                            logger.info(f"发现高重要性文章，即时推送到飞书: {article['title']}")
+                            self.notifier.send_single_article_notification(
+                                title=article["title"],
+                                summary=llm_result.get("summary", ""),
+                                link=article["link"],
+                                importance=llm_result.get("importance", ""),
+                            )
+
                         logger.info(
                             f"已处理文章: {article['title']}-"
                             f"{llm_result.get('importance')}-"
