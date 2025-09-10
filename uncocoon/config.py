@@ -66,10 +66,7 @@ class ConfigManager:
                 if key in sensitive_keys:
                     logger.info(f"配置变更: '{full_key_path}' 的值已更新。")
                 else:
-                    logger.info(
-                        f"配置变更: '{full_key_path}' 的值从 '{old_val}' "
-                        f"更新为 '{new_val}'"
-                    )
+                    logger.info(f"配置变更: '{full_key_path}' 的值从 '{old_val}' 更新为 '{new_val}'")
 
     def get(self, key: str, default: Any = None) -> Any:
         """从配置中获取特定值。"""

@@ -32,9 +32,7 @@ class HybridRetriever:
         self.reranker = None
         self.use_reranker = self.config.get("retriever.reranker.enabled", False)
         if self.use_reranker:
-            model_name = self.config.get(
-                "retriever.reranker.model", "ms-marco-MiniLM-L-6-v2"
-            )
+            model_name = self.config.get("retriever.reranker.model", "ms-marco-MiniLM-L-6-v2")
             try:
                 logger.info(f"正在加载重排模型: {model_name}...")
                 self.reranker = CrossEncoder(model_name)
@@ -57,14 +55,8 @@ class HybridRetriever:
             return
 
         logger.info(f"开始为 {len(documents)} 个文档构建BM25索引...")
-        tokenized_corpus = [
-            list(jieba.cut_for_search(doc[field]))
-            for doc in documents
-            if doc.get(field)
-        ]
-        self.doc_ids_for_bm25 = [
-            doc["article_id"] for doc in documents if doc.get(field)
-        ]
+        tokenized_corpus = [list(jieba.cut_for_search(doc[field])) for doc in documents if doc.get(field)]
+        self.doc_ids_for_bm25 = [doc["article_id"] for doc in documents if doc.get(field)]
 
         for doc in documents:
             self.documents_map[doc["article_id"]] = doc
@@ -72,9 +64,7 @@ class HybridRetriever:
         self.bm25_index = BM25Okapi(tokenized_corpus)
         logger.info("BM25索引构建完成。")
 
-    def search(
-        self, query: str, k: int = 10, rerank_k: int = 5
-    ) -> list[dict[str, any]]:
+    def search(self, query: str, k: int = 10, rerank_k: int = 5) -> list[dict[str, any]]:
         """
         执行混合检索，并根据配置进行重排。
 
@@ -93,25 +83,17 @@ class HybridRetriever:
         logger.info(f"开始对查询进行混合检索: '{query}'")
 
         # 1. 向量检索 (已修复)
-        vector_article_ids = self.vector_store.query_similar_articles(
-            query_text=query, n_results=k * 2
-        )
+        vector_article_ids = self.vector_store.query_similar_articles(query_text=query, n_results=k * 2)
         vector_results = [
-            self.documents_map[article_id]
-            for article_id in vector_article_ids
-            if article_id in self.documents_map
+            self.documents_map[article_id] for article_id in vector_article_ids if article_id in self.documents_map
         ]
         logger.info(f"向量检索召回 {len(vector_results)} 个结果。")
 
         # 2. 关键词检索
         tokenized_query = list(jieba.cut_for_search(query))
         bm25_scores = self.bm25_index.get_scores(tokenized_query)
-        top_n_indices = sorted(
-            range(len(bm25_scores)), key=lambda i: bm25_scores[i], reverse=True
-        )[: k * 2]
-        bm25_results = [
-            self.documents_map[self.doc_ids_for_bm25[i]] for i in top_n_indices
-        ]
+        top_n_indices = sorted(range(len(bm25_scores)), key=lambda i: bm25_scores[i], reverse=True)[: k * 2]
+        bm25_results = [self.documents_map[self.doc_ids_for_bm25[i]] for i in top_n_indices]
         logger.info(f"BM25检索召回 {len(bm25_results)} 个结果。")
 
         # 3. RRF 结果融合
@@ -132,9 +114,7 @@ class HybridRetriever:
                 fused_scores[article_id] = 0
             fused_scores[article_id] += 0.5 * (1 / (rank + 60))
 
-        sorted_results = sorted(
-            fused_scores.items(), key=lambda item: item[1], reverse=True
-        )
+        sorted_results = sorted(fused_scores.items(), key=lambda item: item[1], reverse=True)
 
         hybrid_results = []
         for article_id, score in sorted_results[:k]:
@@ -152,9 +132,7 @@ class HybridRetriever:
         else:
             return hybrid_results
 
-    def rerank(
-        self, query: str, documents: list[dict[str, any]], field: str = "summary"
-    ) -> list[dict[str, any]]:
+    def rerank(self, query: str, documents: list[dict[str, any]], field: str = "summary") -> list[dict[str, any]]:
         """
         使用Cross-Encoder模型对文档列表进行重排。
 

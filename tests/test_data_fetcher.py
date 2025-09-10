@@ -23,9 +23,7 @@ def test_get_new_articles_with_all_filters():
     # 只关心它的 link_exists 方法返回什么。
     mock_dedup_db = MagicMock()
     # 使用 side_effect 可以模拟更复杂的行为：当传入特定链接时返回True。
-    mock_dedup_db.link_exists.side_effect = (
-        lambda link: link == "http://example.com/already-exists"
-    )
+    mock_dedup_db.link_exists.side_effect = lambda link: link == "http://example.com/already-exists"
 
     # 伪造一个配置字典，模拟从 config_manager 中获取的配置
     mock_config_data = {
@@ -82,9 +80,7 @@ def test_get_new_articles_with_all_filters():
     ):
         mock_config_manager_instance = MagicMock()
         mock_get_config_manager.return_value = mock_config_manager_instance
-        mock_config_manager_instance.get.side_effect = (
-            lambda key, default=None: mock_config_data.get(key, default)
-        )
+        mock_config_manager_instance.get.side_effect = lambda key, default=None: mock_config_data.get(key, default)
 
         mock_response = MagicMock()
         mock_response.content = b"fake rss content"

@@ -156,9 +156,7 @@ class Database:
         except sqlite3.Error as e:
             logger.error(f"数据库初始化时出错: {e}")
 
-    def save_analysis_report(
-        self, topic: str, report_content: str, source_article_ids: List[int]
-    ) -> Optional[int]:
+    def save_analysis_report(self, topic: str, report_content: str, source_article_ids: List[int]) -> Optional[int]:
         """
         将生成的分析报告保存到数据库。
 
@@ -250,9 +248,7 @@ class Database:
             logger.error(f"根据主题获取分析报告时出错: {e}")
             return None
 
-    def find_recent_report_by_topic(
-        self, topic: str, hours: int = 24
-    ) -> Optional[Dict[str, Any]]:
+    def find_recent_report_by_topic(self, topic: str, hours: int = 24) -> Optional[Dict[str, Any]]:
         """
         根据主题查找在指定小时内生成的最新报告。
 
@@ -298,9 +294,7 @@ class Database:
         try:
             with self.conn:
                 cursor = self.conn.cursor()
-                entities_json = json.dumps(
-                    llm_result.get("entities", []), ensure_ascii=False
-                )
+                entities_json = json.dumps(llm_result.get("entities", []), ensure_ascii=False)
                 beijing_tz = timezone("Asia/Shanghai")
                 now_beijing = datetime.now(beijing_tz)
                 cursor.execute(
@@ -356,9 +350,7 @@ class Database:
             logger.error(f"检查文章是否存在时出错: {e}")
             return False
 
-    def save_usage_stats(
-        self, task_type: str, prompt_tokens: int, completion_tokens: int
-    ):
+    def save_usage_stats(self, task_type: str, prompt_tokens: int, completion_tokens: int):
         sql = """ INSERT INTO usage_stats(
                     task_type, prompt_tokens, completion_tokens, created_at
                   ) VALUES(?,?,?,?)"""
@@ -381,8 +373,7 @@ class Database:
     def get_unsent_articles_for_briefing(self) -> List[Dict[str, Any]]:
         try:
             cursor = self.conn.execute(
-                "SELECT * FROM articles WHERE is_sent_in_briefing = 0 "
-                "ORDER BY importance, published_time DESC"
+                "SELECT * FROM articles WHERE is_sent_in_briefing = 0 ORDER BY importance, published_time DESC"
             )
             articles = []
             for row in cursor.fetchall():
@@ -391,10 +382,7 @@ class Database:
                     try:
                         article["entities"] = json.loads(article["entities"])
                     except json.JSONDecodeError:
-                        logger.warning(
-                            f"解码文章 ID {article['id']} 的实体时出错: "
-                            f"{article['entities']}"
-                        )
+                        logger.warning(f"解码文章 ID {article['id']} 的实体时出错: {article['entities']}")
                         article["entities"] = []
                 else:
                     article["entities"] = []
@@ -456,9 +444,7 @@ class Database:
     def mark_article_as_sent(self, article_id: int, sent_type: str):
         if sent_type not in ["briefing", "alert"]:
             raise ValueError("sent_type 必须是 'briefing' 或 'alert'")
-        field_to_update = (
-            "is_sent_in_briefing" if sent_type == "briefing" else "is_sent_as_alert"
-        )
+        field_to_update = "is_sent_in_briefing" if sent_type == "briefing" else "is_sent_as_alert"
         sql = f"UPDATE articles SET {field_to_update} = 1 WHERE id = ?"
         try:
             with self.conn:
@@ -472,8 +458,7 @@ class Database:
             cursor = self.conn.execute("SELECT COUNT(*) FROM articles")
             stats["total_articles"] = cursor.fetchone()[0]
             cursor = self.conn.execute(
-                "SELECT COUNT(*) FROM articles "
-                "WHERE is_sent_in_briefing = 1 OR is_sent_as_alert = 1"
+                "SELECT COUNT(*) FROM articles WHERE is_sent_in_briefing = 1 OR is_sent_as_alert = 1"
             )
             stats["sent_articles"] = cursor.fetchone()[0]
             stats["unsent_articles"] = stats["total_articles"] - stats["sent_articles"]
@@ -515,9 +500,7 @@ class Database:
             beijing_tz = timezone("Asia/Shanghai")
             cutoff_date = datetime.now(beijing_tz) - timedelta(days=days)
             with self.conn:
-                cursor = self.conn.execute(
-                    "SELECT id FROM articles WHERE published_time < ?", (cutoff_date,)
-                )
+                cursor = self.conn.execute("SELECT id FROM articles WHERE published_time < ?", (cutoff_date,))
                 # fetchall() 返回的是元组列表，例如 [(1,), (2,)]
                 ids = [row[0] for row in cursor.fetchall()]
                 return ids
@@ -529,9 +512,7 @@ class Database:
         conn = self.conn
         try:
             cutoff_date = datetime.now() - timedelta(days=days)
-            cursor = conn.execute(
-                "DELETE FROM articles WHERE published_time < ?", (cutoff_date,)
-            )
+            cursor = conn.execute("DELETE FROM articles WHERE published_time < ?", (cutoff_date,))
             conn.commit()
             logger.info(f"成功删除 {cursor.rowcount} 篇 {days} 天前的旧文章。")
         except sqlite3.Error as e:
@@ -541,9 +522,7 @@ class Database:
         conn = self.conn
         try:
             cutoff_date = datetime.now() - timedelta(days=days)
-            cursor = conn.execute(
-                "DELETE FROM analysis_reports WHERE created_at < ?", (cutoff_date,)
-            )
+            cursor = conn.execute("DELETE FROM analysis_reports WHERE created_at < ?", (cutoff_date,))
             conn.commit()
             logger.info(f"成功删除 {cursor.rowcount} 份 {days} 天前的过期报告。")
         except sqlite3.Error as e:
@@ -583,16 +562,11 @@ class Database:
         try:
             with self.conn:
                 cursor = self.conn.execute(sql, (decay_factor,))
-                logger.info(
-                    f"已对 {cursor.rowcount} 个行业应用时间衰减 "
-                    f"(因子: {decay_factor})。"
-                )
+                logger.info(f"已对 {cursor.rowcount} 个行业应用时间衰减 (因子: {decay_factor})。")
         except sqlite3.Error as e:
             logger.error(f"应用时间衰减时出错: {e}")
 
-    def get_trend_scores(
-        self, sort_by: str = "score", limit: int = 20
-    ) -> List[Dict[str, Any]]:
+    def get_trend_scores(self, sort_by: str = "score", limit: int = 20) -> List[Dict[str, Any]]:
         """
         获取排序后的行业趋势分数。
 
@@ -606,10 +580,7 @@ class Database:
         if sort_by not in ["score", "last_updated"]:
             sort_by = "score"  # 默认为 score
 
-        sql = (
-            f"SELECT industry_name, score, last_updated "
-            f"FROM trend_scores ORDER BY {sort_by} DESC LIMIT ?"
-        )
+        sql = f"SELECT industry_name, score, last_updated FROM trend_scores ORDER BY {sort_by} DESC LIMIT ?"
         try:
             cursor = self.conn.execute(sql, (limit,))
             trends = []
@@ -662,9 +633,7 @@ class Database:
                     logger.info(f"已成功从数据库中删除趋势: {industry_name}")
                     return True
                 else:
-                    logger.warning(
-                        f"尝试删除趋势 '{industry_name}'，但数据库中未找到。"
-                    )
+                    logger.warning(f"尝试删除趋势 '{industry_name}'，但数据库中未找到。")
                     return False
         except sqlite3.Error as e:
             logger.error(f"删除趋势 '{industry_name}' 时出错: {e}")

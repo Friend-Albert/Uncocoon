@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 from uncocoon.agent import SmartBriefScheduler
 from uncocoon.database import Database
 from uncocoon.deduplication_db import DeduplicationDB
-from uncocoon.llm_processor import LLMConnectionError
+from uncocoon.exceptions import LLMConnectionError
 from uncocoon.vector_store import VectorStore
 
 
@@ -37,15 +37,11 @@ class TestAgentIntegration(unittest.TestCase):
                 ),
                 patch(
                     "uncocoon.deduplication_db.DeduplicationDB",
-                    return_value=MagicMock(
-                        spec=DeduplicationDB, db_path="/tmp/test_dedup.db"
-                    ),
+                    return_value=MagicMock(spec=DeduplicationDB, db_path="/tmp/test_dedup.db"),
                 ),
                 patch(
                     "uncocoon.core.VectorStore",
-                    return_value=MagicMock(
-                        spec=VectorStore, db_path="/tmp/test_lancedb"
-                    ),
+                    return_value=MagicMock(spec=VectorStore, db_path="/tmp/test_lancedb"),
                 ),
                 patch("uncocoon.notifier.Notifier"),
                 patch("uncocoon.core.TrendAnalyzer"),

@@ -13,18 +13,14 @@ class Reporting:
     这是执行RAG（检索增强生成）的核心模块。
     """
 
-    def __init__(
-        self, db: Database, retriever: HybridRetriever, processor: LLMProcessor
-    ):
+    def __init__(self, db: Database, retriever: HybridRetriever, processor: LLMProcessor):
         """
         初始化 Reporting 实例。
         """
         self.db = db
         self.retriever = retriever
         self.processor = processor
-        self.report_generation_prompt = self._load_prompt(
-            "system_prompt_report_generation.txt"
-        )
+        self.report_generation_prompt = self._load_prompt("system_prompt_report_generation.txt")
 
     def _load_prompt(self, file_name: str) -> str:
         """从 prompts 目录加载提示词。"""
@@ -36,9 +32,7 @@ class Reporting:
                 return f.read()
         except FileNotFoundError:
             logger.error(f"报告生成提示词文件未找到: {prompt_path}")
-            return (
-                "You are a helpful assistant. Please summarize the following content."
-            )
+            return "You are a helpful assistant. Please summarize the following content."
 
     def generate_topic_report(self, topic: str, core_news=10, summary_news=50):
         """
@@ -64,9 +58,7 @@ class Reporting:
             importance = importance_weights.get(importance_str, 1)
             article["final_score"] = relevance * importance
 
-        sorted_articles = sorted(
-            qualified_articles, key=lambda x: x.get("final_score", 0), reverse=True
-        )
+        sorted_articles = sorted(qualified_articles, key=lambda x: x.get("final_score", 0), reverse=True)
 
         # 4. 分级构建上下文
         core_articles = sorted_articles[:core_news]
@@ -129,11 +121,7 @@ class Reporting:
                 content = (article.get("content") or article.get("summary", ""))[:2000]
                 published_time_str = self._format_published_time(article)
 
-                article_str = (
-                    f"**发布于: {published_time_str}**\n"
-                    f"**标题: {title}**\n"
-                    f"内容: {content}"
-                )
+                article_str = f"**发布于: {published_time_str}**\n**标题: {title}**\n内容: {content}"
                 context_parts.append(article_str)
 
         if background_articles:
@@ -143,11 +131,7 @@ class Reporting:
                 summary = article.get("summary", "")
                 published_time_str = self._format_published_time(article)
 
-                article_str = (
-                    f"**发布于: {published_time_str}**\n"
-                    f"**标题: {title}**\n"
-                    f"摘要: {summary}"
-                )
+                article_str = f"**发布于: {published_time_str}**\n**标题: {title}**\n摘要: {summary}"
                 context_parts.append(article_str)
 
         return "\n\n---\n\n".join(context_parts)

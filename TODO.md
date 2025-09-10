@@ -7,19 +7,32 @@
 ## 第三象限：提升应用集成与使用体验 (Quadrant 3: Enhance Integration & UX)
 *此象限关注于将项目的产出无缝对接到用户的日常工作中，提升信息的触达效率和交互体验。*
 
-- [ ] **任务3.1: 升级通知系统为办公软件机器人**
+- [x] **任务3.1: 升级通知系统为办公软件机器人**
   - **目标**: 废弃传统的邮件通知，改为通过飞书（或类似办公软件）的机器人推送分析简报，使其更符合现代工作流，提升信息触达的即时性。
   - **简历价值**: 展示了将应用与现代企业工具集成的能力，体现了对Webhook、API和消息卡片等现代集成技术的熟练运用。
   - **具体步骤**:
-    - [ ] **步骤1: 创建机器人并获取Webhook**: 在飞书群聊中创建一个“自定义机器人”，获取其专属的Webhook URL。
-    - [ ] **步骤2: 改造配置**: 在 `config/config.yaml` 中，移除`smtp`配置，增加`feishu_webhook_url`配置项。
-    - [ ] **步骤3: 重构Notifier**: 修改 `uncocoon/notifier.py`，使其能够读取新的Webhook配置，并使用`requests`库向该URL发送POST请求。
-    - [ ] **步骤4: 设计并实现消息卡片**: 设计一个精美的JSON消息卡片模板，用于格式化每日简报，提升可读性和交互性（如增加“查看详情”按钮）。
+    - [x] **步骤1: 创建机器人并获取Webhook**: 在飞书群聊中创建一个“自定义机器人”，获取其专属的Webhook URL。
+    - [x] **步骤2: 改造配置**: 在 `config/config.yaml` 中，移除`smtp`配置，增加`feishu_webhook_url`配置项。
+    - [x] **步骤3: 重构Notifier**: 修改 `uncocoon/notifier.py`，使其能够读取新的Webhook配置，并使用`requests`库向该URL发送POST请求。
+    - [x] **步骤4: 设计并实现消息卡片**: 设计一个精美的JSON消息卡片模板，用于格式化每日简报，提升可读性和交互性（如增加“查看详情”按钮）。
 
 ---
 
 ## 第四象限：迈向主动洞察与AI技术长板#2 (Quadrant 4: Towards Proactive Insight & AI Technical Highlight #2)
 *此象限是项目的核心AI能力升级，目标是构建一个能主动进行网络研究的“研究代理”，实现真正的知识增量。*
+
+- [x] **任务4.0: (架构优化) LLMProcessor 内部重构为服务委托模式**
+  - **目标**: 在不改变 `LLMProcessor` 对外接口的前提下，将其内部职责拆分为更小、更专业的服务模块，提升代码的可维护性、可扩展性和清晰度。
+  - **简历价值**: 展示了执行复杂内部重构、应用外观模式（Facade Pattern）和提升代码质量的能力，同时不破坏现有依赖。
+  - **具体步骤**:
+    - [x] **步骤1: 创建 `uncocoon/llm_services/` 目录。**
+    - [x] **步骤2: 迁移核心LLM客户端服务**: 创建 `uncocoon/llm_services/core_llm_client.py` 文件，并将 `LLMProcessor` 中关于 `openai.OpenAI` 客户端的初始化、`chat_completion` 和 `embedding_completion` 方法迁移过去。
+    - [x] **步骤3: 迁移内容获取服务**: 创建 `uncocoon/llm_services/content_fetcher.py` 文件，并将 `_fetch_article_content` 方法迁移过去。
+    - [~] **步骤4: (已跳过) 迁移Prompt加载服务**: 经讨论，决定暂时将Prompt加载逻辑保留在各自的Agent中，以保持简洁性。
+    - [x] **步骤5: 迁移文章分析Agent**: 创建 `uncocoon/llm_services/article_agent.py` 文件，并将 `process_single_article` 方法迁移过去。
+    - [x] **步骤6: 迁移简报生成Agent**: 创建 `uncocoon/llm_services/briefing_agent.py` 文件，并将 `generate_briefing_analysis` 方法迁移过去。
+    - [x] **步骤7: 迁移趋势分析Agent**: 创建 `uncocoon/llm_services/trend_agent.py` 文件，并将 `get_trend_analysis_for_cluster` 和 `is_cluster_coherent` 方法迁移过去。
+    - [x] **步骤8: 改造 `LLMProcessor` 为外观模式**: 修改 `LLMProcessor` 的 `__init__` 方法，使其实例化所有上述服务/Agent，并将其公共方法委托给这些内部实例。
 
 - [ ] **任务4.1: (AI亮点#2) 实现基于Web搜索的深度研究代理 (V1.1)**
   - **目标**: 构建一个能模拟人类专家进行研究的智能代理。该代理能将一个模糊主题拆解为具体问题，主动进行Web搜索，并综合信息生成一份深度分析报告。

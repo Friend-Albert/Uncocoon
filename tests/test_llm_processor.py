@@ -1,220 +1,112 @@
 # tests/test_llm_processor.py
 
-import json
-import unittest
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from uncocoon.llm_processor import LLMConnectionError, LLMProcessor
+from uncocoon.exceptions import LLMConnectionError
+from uncocoon.llm_processor import LLMProcessor
+
+# 一个用于模拟的常量，代表文章的完整内容
+MOCKED_FULL_CONTENT = "This is the mocked full text of the article."
 
 
-@pytest.fixture(scope="function")
-def processor_instance_and_mock_side_effect():
-    """创建一个用于测试的 LLMProcessor 实例，并模拟其所有外部依赖。"""
-    mock_config_manager = MagicMock()
-
-    def mock_get_side_effect(key, default=None):
-        configs = {
-            "text_model": {
-                "api_key": "test_key",
-                "base_url": "https://test.com",
-                "model_name": "test_model",
-                "concurrent_requests": 3,
-            },
-        }
-        return configs.get(key, default)
-
-    mock_config_manager.get.side_effect = mock_get_side_effect
-
+@pytest.fixture
+def mock_llm_processor():
+    """
+    一个Pytest Fixture，用于创建一个LLMProcessor实例，并将其所有内部依赖（Agents）模拟掉。
+    这使得我们可以专注于测试LLMProcessor自身的协调逻辑，而无需关心Agent的内部实现。
+    """
+    # 我们通过patch来拦截Agent类的构造函数。
+    # 当LLMProcessor尝试创建这些Agent时，它实际上会得到我们预设的模拟对象(mock)。
     with (
-        patch(
-            "uncocoon.llm_processor.get_config_manager",
-            return_value=mock_config_manager,
-        ),
-        patch("uncocoon.llm_processor.requests.get") as mock_requests_get,
-        patch("uncocoon.llm_processor.trafilatura.extract") as mock_trafilatura_extract,
+        patch("uncocoon.llm_processor.CoreLLMClient"),
+        patch("uncocoon.llm_processor.ContentFetcher"),
+        patch("uncocoon.llm_processor.ArticleAgent") as mock_article_agent_class,
+        patch("uncocoon.llm_processor.BriefingAgent"),
+        patch("uncocoon.llm_processor.TrendAgent"),
     ):
-        # 配置 requests.get 的模拟
-        mock_response = MagicMock()
-        mock_response.raise_for_status.return_value = None
-        mock_response.text = "<html><body>Mocked HTML</body></html>"
-        mock_requests_get.return_value = mock_response
+        # 创建一个模拟的Agent实例，当ArticleAgent类被调用时，就会返回这个实例
+        mock_agent_instance = MagicMock()
+        mock_article_agent_class.return_value = mock_agent_instance
 
-        # 配置 trafilatura.extract 的模拟
-        mock_trafilatura_extract.return_value = (
-            "This is the mocked full text of the article."
-        )
+        # 现在，可以安全地创建LLMProcessor了，它内部的 agetn 都将是我们的模拟对象
+        processor = LLMProcessor()
+        processor.reset_stat()
 
-        with patch("builtins.open", unittest.mock.mock_open(read_data="dummy prompt")):
-            processor = LLMProcessor()
-            processor.reset_stat()
-
-            call_count = 0
-
-            def mock_create_side_effect(
-                model, messages, response_format=None, extra_body=None, temperature=None
-            ):
-                nonlocal call_count
-                current_mock_result = mock_create_side_effect.results[call_count]
-                call_count += 1
-
-                if current_mock_result.get("status") == "error":
-                    raise LLMConnectionError(
-                        current_mock_result.get("error", "Unknown LLM Error")
-                    )
-
-                mock_response = MagicMock()
-                mock_response.choices = [MagicMock()]
-                mock_response.choices[0].message.content = json.dumps(
-                    current_mock_result["result"]
-                )
-                mock_response.usage = MagicMock()
-                mock_response.usage.prompt_tokens = current_mock_result["usage"][
-                    "prompt_tokens"
-                ]
-                mock_response.usage.completion_tokens = current_mock_result["usage"][
-                    "completion_tokens"
-                ]
-                return mock_response
-
-            mock_client_instance = MagicMock()
-            mock_client_instance.chat.completions.create.side_effect = (
-                mock_create_side_effect
-            )
-            processor.client = mock_client_instance
-
-            yield processor, mock_create_side_effect
+        # 使用yield将processor和模拟的agent实例提供给测试函数
+        yield processor, mock_agent_instance
 
 
 @pytest.mark.parametrize(
     (
         "test_id",
         "mock_articles",
-        "mock_single_results",
+        "mock_agent_results",  # 新的、更高级的数据结构，模拟Agent的返回结果
         "expected_processed_len",
         "expected_usage",
         "expected_stats",
     ),
     [
         (
-            "perfect_path",
+            "perfect_path",  # 所有文章都成功处理
+            [{"title": f"Article {i}"} for i in range(3)],
             [
-                {
-                    "title": f"Article {i}",
-                    "summary": f"Summary for {i}",
-                    "link": f"http://example.com/{i}",
-                }
-                for i in range(3)
+                # 对应 Article 0 -> High
+                (
+                    {"importance": "高", "summary": "..."},  # result
+                    {
+                        "prompt_tokens": 25,
+                        "completion_tokens": 45,
+                    },  # usage
+                    MOCKED_FULL_CONTENT,  # full_content
+                    "high",  # importance_string
+                ),
+                # 对应 Article 1 -> Medium
+                (
+                    {"importance": "中", "summary": "..."},
+                    {"prompt_tokens": 27, "completion_tokens": 47},
+                    MOCKED_FULL_CONTENT,
+                    "medium",
+                ),
+                # 对应 Article 2 -> Low
+                (
+                    {"importance": "低"},
+                    {"prompt_tokens": 12, "completion_tokens": 22},
+                    MOCKED_FULL_CONTENT,
+                    "low",
+                ),
             ],
-            [  # 3篇文章，前两篇高/中重要性（2次LLM调用），
-                # 第三篇低重要性（1次LLM调用） = 5次调用
-                # Article 0 (High) -> Stage 1
-                {
-                    "status": "processed",
-                    "result": {"importance": "高"},
-                    "usage": {"prompt_tokens": 10, "completion_tokens": 20},
-                },
-                # Article 0 (High) -> Stage 2
-                {
-                    "status": "processed",
-                    "result": {"importance": "高", "summary": "..."},
-                    "usage": {"prompt_tokens": 15, "completion_tokens": 25},
-                },
-                # Article 1 (Medium) -> Stage 1
-                {
-                    "status": "processed",
-                    "result": {"importance": "中"},
-                    "usage": {"prompt_tokens": 11, "completion_tokens": 21},
-                },
-                # Article 1 (Medium) -> Stage 2
-                {
-                    "status": "processed",
-                    "result": {"importance": "中", "summary": "..."},
-                    "usage": {"prompt_tokens": 16, "completion_tokens": 26},
-                },
-                # Article 2 (Low) -> Stage 1
-                {
-                    "status": "processed",
-                    "result": {"importance": "低"},
-                    "usage": {"prompt_tokens": 12, "completion_tokens": 22},
-                },
-            ],
-            3,  # 预期返回3篇文章 (高, 中, 低)
-            {
-                "prompt_tokens": 64,
-                "completion_tokens": 114,
-            },  # (10+15+11+16+12), (20+25+21+26+22)
+            3,  # 预期处理3篇文章
+            {"prompt_tokens": 64, "completion_tokens": 114},
             {"ignore": 0, "low": 1, "medium": 1, "high": 1},
         ),
         (
-            "mixed_results",
+            "mixed_results",  # 混合成功、忽略和失败的场景
+            [{"title": f"Article {i}"} for i in range(4)],
             [
-                {
-                    "title": f"Article {i}",
-                    "summary": f"Summary for {i}",
-                    "link": f"http://example.com/{i}",
-                }
-                for i in range(5)
+                # Article 0 -> Low
+                (
+                    {"importance": "低"},
+                    {"prompt_tokens": 10, "completion_tokens": 20},
+                    MOCKED_FULL_CONTENT,
+                    "low",
+                ),
+                # Article 1 -> Ignore
+                (None, {"prompt_tokens": 5, "completion_tokens": 5}, None, "ignore"),
+                # Article 2 -> Error (Agent抛出异常)
+                LLMConnectionError("LLM API Error"),
+                # Article 3 -> High
+                (
+                    {"importance": "高", "summary": "..."},
+                    {"prompt_tokens": 30, "completion_tokens": 50},
+                    MOCKED_FULL_CONTENT,
+                    "high",
+                ),
             ],
-            [  # 5篇文章: 低(1), 忽略(1), 错误(1), 高(2), 忽略(1) = 6次调用
-                # Article 0 (Low) -> Stage 1
-                {
-                    "status": "processed",
-                    "result": {"importance": "低"},
-                    "usage": {"prompt_tokens": 10, "completion_tokens": 20},
-                },
-                # Article 1 (Ignore) -> Stage 1
-                {
-                    "status": "processed",
-                    "result": {"importance": "不重要"},
-                    "usage": {"prompt_tokens": 5, "completion_tokens": 5},
-                },
-                # Article 2 (Error) -> Stage 1
-                {"status": "error", "error": Exception("LLM API Error")},
-                # Article 3 (High) -> Stage 1
-                {
-                    "status": "processed",
-                    "result": {"importance": "高"},
-                    "usage": {"prompt_tokens": 12, "completion_tokens": 22},
-                },
-                # Article 3 (High) -> Stage 2
-                {
-                    "status": "processed",
-                    "result": {"importance": "高", "summary": "..."},
-                    "usage": {"prompt_tokens": 18, "completion_tokens": 28},
-                },
-                # Article 4 (Ignore) -> Stage 1
-                {
-                    "status": "processed",
-                    "result": {"importance": "不重要"},
-                    "usage": {"prompt_tokens": 6, "completion_tokens": 6},
-                },
-            ],
-            2,  # 预期返回2篇文章 (Low, High)
-            {
-                "prompt_tokens": 51,
-                "completion_tokens": 81,
-            },  # (10+5+12+18+6), (20+5+22+28+6)
-            {"ignore": 2, "low": 1, "medium": 0, "high": 1},
-        ),
-        (
-            "all_fail",
-            [
-                {
-                    "title": f"Article {i}",
-                    "summary": f"Summary for {i}",
-                    "link": f"http://example.com/{i}",
-                }
-                for i in range(2)
-            ],
-            [  # 2篇文章，全部在阶段1失败
-                {"status": "error", "error": Exception("Timeout")},
-                {"status": "error", "error": Exception("Invalid Response")},
-            ],
-            0,  # 预期返回0篇
-            {"prompt_tokens": 0, "completion_tokens": 0},
-            {"ignore": 0, "low": 0, "medium": 0, "high": 0},
+            2,  # 预期处理2篇 (Low, High)
+            {"prompt_tokens": 45, "completion_tokens": 75},
+            {"ignore": 1, "low": 1, "medium": 0, "high": 1},
         ),
         (
             "empty_list",
@@ -226,32 +118,38 @@ def processor_instance_and_mock_side_effect():
         ),
     ],
 )
-def test_process_batch_scenarios(
-    processor_instance_and_mock_side_effect,
+def test_process_single_article_coordination(
+    mock_llm_processor,
     test_id,
     mock_articles,
-    mock_single_results,
+    mock_agent_results,
     expected_processed_len,
     expected_usage,
     expected_stats,
 ):
-    (
-        processor_instance,
-        mock_create_side_effect,
-    ) = processor_instance_and_mock_side_effect
-    mock_create_side_effect.results = mock_single_results
+    """
+    测试 LLMProcessor 是否能正确地协调 ArticleAgent 并更新统计数据。
+    """
+    processor_instance, mock_article_agent = mock_llm_processor
+
+    # 为模拟Agent的 process_article 方法配置side_effect，它将按顺序返回我们预设的结果
+    mock_article_agent.process_article.side_effect = mock_agent_results
 
     processed_articles = []
     for article in mock_articles:
         try:
+            # 这是我们真正要测试的方法调用
             result, usage, content = processor_instance.process_single_article(article)
             if result:
                 processed_articles.append(result)
         except LLMConnectionError:
+            # 这是预期的行为，当Agent抛出异常时，Processor应该允许它向上传播
             pass
 
+    # 断言：检查最终处理的文章数量是否符合预期
     assert len(processed_articles) == expected_processed_len
 
+    # 断言：检查统计数据是否被正确累加
     total_usage, article_stats = processor_instance.get_stat()
     assert total_usage == expected_usage
     assert article_stats == expected_stats

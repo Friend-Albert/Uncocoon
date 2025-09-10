@@ -44,9 +44,7 @@ class VectorStore:
             [
                 pa.field("id", pa.int64()),
                 pa.field("summary", pa.string()),
-                pa.field(
-                    "vector", pa.list_(pa.float32(), list_size=self.embedding_dim)
-                ),
+                pa.field("vector", pa.list_(pa.float32(), list_size=self.embedding_dim)),
             ]
         )
 
@@ -54,9 +52,7 @@ class VectorStore:
             self.table = self.db.open_table(self.collection_name)
             logger.info(f"向量数据库表已连接: {self.collection_name}")
         except ValueError:
-            self.table = self.db.create_table(
-                self.collection_name, schema=self.schema, mode="overwrite"
-            )
+            self.table = self.db.create_table(self.collection_name, schema=self.schema, mode="overwrite")
             logger.info(f"向量数据库表已创建: {self.collection_name}")
 
         # 为 'summary' 字段创建全文搜索 (FTS) 索引，以支持混合检索
@@ -74,15 +70,10 @@ class VectorStore:
         使用配置的嵌入模型为给定文本生成向量。
         """
         try:
-            response = self.openai_client.embeddings.create(
-                input=[text], model=self.model_name
-            )
+            response = self.openai_client.embeddings.create(input=[text], model=self.model_name)
             return response.data[0].embedding[: self.embedding_dim]
         except Exception:
-            log_message = (
-                f"生成文本嵌入时出错: model_name={self.model_name}, "
-                f"text_length={len(text)}"
-            )
+            log_message = f"生成文本嵌入时出错: model_name={self.model_name}, text_length={len(text)}"
             logger.error(log_message, exc_info=True)
             raise
 
@@ -92,13 +83,9 @@ class VectorStore:
         """
         try:
             vector = self.get_embedding(summary)
-            self.table.add(
-                pd.DataFrame([{"id": article_id, "summary": summary, "vector": vector}])
-            )
+            self.table.add(pd.DataFrame([{"id": article_id, "summary": summary, "vector": vector}]))
         except Exception:
-            logger.error(
-                f"向LanceDB添加文章向量时出错: article_id={article_id}", exc_info=True
-            )
+            logger.error(f"向LanceDB添加文章向量时出错: article_id={article_id}", exc_info=True)
 
     def delete_articles(self, ids: List[int]):
         """
@@ -122,18 +109,10 @@ class VectorStore:
         """
         try:
             query_vector = self.get_embedding(query_text)
-            results = (
-                self.table.search(query_vector)
-                .metric("cosine")
-                .limit(n_results)
-                .to_pandas()
-            )
+            results = self.table.search(query_vector).metric("cosine").limit(n_results).to_pandas()
             return results["id"].astype(int).tolist() if not results.empty else []
         except Exception:
-            log_message = (
-                f"在LanceDB中查询相似文章时出错: "
-                f"query_length={len(query_text)}, n_results={n_results}"
-            )
+            log_message = f"在LanceDB中查询相似文章时出错: query_length={len(query_text)}, n_results={n_results}"
             logger.error(log_message, exc_info=True)
             return []
 
@@ -144,12 +123,9 @@ class VectorStore:
         briefing_table_name = "briefings"
         try:
             focus_points = briefing_data.get("briefing", {}).get("focus_points", [])
-            focus_points_str = "\n".join(
-                [f"- {p.get('point', '')}: {p.get('reason', '')}" for p in focus_points]
-            )
+            focus_points_str = "\n".join([f"- {p.get('point', '')}: {p.get('reason', '')}" for p in focus_points])
             content_for_embedding = (
-                f"时事简评: {briefing_data.get('briefing', {}).get('review', '')}\n\n"
-                f"未来关注点:\n{focus_points_str}"
+                f"时事简评: {briefing_data.get('briefing', {}).get('review', '')}\n\n未来关注点:\n{focus_points_str}"
             )
             vector = self.get_embedding(content_for_embedding)
 
@@ -158,9 +134,7 @@ class VectorStore:
                 "generation_date": pd.to_datetime(briefing_data["generation_date"]),
                 "importance_score": briefing_data["importance_score"],
                 "token_usage_prompt": briefing_data["token_usage"]["prompt_tokens"],
-                "token_usage_completion": briefing_data["token_usage"][
-                    "completion_tokens"
-                ],
+                "token_usage_completion": briefing_data["token_usage"]["completion_tokens"],
                 "briefing_summary": briefing_data.get("briefing", {}).get("review", ""),
                 "briefing_focus": focus_points_str,
             }
@@ -170,9 +144,7 @@ class VectorStore:
                 briefing_table.add([data_to_add])
                 logger.info(f"简报已存入LanceDB: {briefing_table_name}")
             except ValueError:
-                self.db.create_table(
-                    briefing_table_name, [data_to_add], mode="overwrite"
-                )
+                self.db.create_table(briefing_table_name, [data_to_add], mode="overwrite")
                 logger.info(f"简报表已创建并写入数据: {briefing_table_name}")
 
         except Exception:
@@ -203,8 +175,7 @@ class VectorStore:
             valid_sort_keys = ["generation_date", "importance_score"]
             if sort_by not in valid_sort_keys:
                 log_message = (
-                    f"无效的排序字段，使用默认值: "
-                    f"requested_sort_by={sort_by}, default_sort_by=generation_date"
+                    f"无效的排序字段，使用默认值: requested_sort_by={sort_by}, default_sort_by=generation_date"
                 )
                 logger.warning(log_message)
                 sort_by = "generation_date"
@@ -218,9 +189,9 @@ class VectorStore:
             df_final = df_sorted.drop(columns=["vector"])
 
             if "generation_date" in df_final.columns:
-                df_final["generation_date"] = pd.to_datetime(
-                    df_final["generation_date"]
-                ).dt.strftime("%Y-%m-%d %H:%M:%S")
+                df_final["generation_date"] = pd.to_datetime(df_final["generation_date"]).dt.strftime(
+                    "%Y-%m-%d %H:%M:%S"
+                )
 
             return df_final.to_dict("records")
         except Exception:

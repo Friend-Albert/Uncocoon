@@ -23,9 +23,7 @@ def generate_mock_articles(count: int):
             {
                 "article_id": i + 1,
                 "summary": f"Summary of article {i + 1}",
-                "content": (
-                    f"Full content of article {i + 1}. This is the core information."
-                ),
+                "content": (f"Full content of article {i + 1}. This is the core information."),
                 "relevance_score": relevance,
                 "importance": importance,
                 "published_time": datetime(2025, 8, 14, 12, 0, 0),  # 新增：发布时间
@@ -66,18 +64,14 @@ def mock_processor():
 
 @patch("os.path.join", return_value="dummy_path")
 @patch("builtins.open", new_callable=MagicMock)
-def test_generate_topic_report_v2_logic(
-    mock_open, mock_join, mock_db, mock_retriever, mock_processor
-):
+def test_generate_topic_report_v2_logic(mock_open, mock_join, mock_db, mock_retriever, mock_processor):
     """
     测试V2版本 generate_topic_report 的核心编排逻辑。
     包括过滤、加权排序和分级上下文构建。
     """
     # 1. 准备
     topic = "test topic"
-    reporting_instance = Reporting(
-        db=mock_db, retriever=mock_retriever, processor=mock_processor
-    )
+    reporting_instance = Reporting(db=mock_db, retriever=mock_retriever, processor=mock_processor)
 
     # 2. 执行
     result = reporting_instance.generate_topic_report(topic)
@@ -125,9 +119,7 @@ def test_generate_topic_report_v2_logic(
     assert result == MOCK_LLM_RESPONSE_CONTENT
 
 
-def test_generate_topic_report_all_articles_processed_regardless_of_score(
-    mock_db, mock_retriever, mock_processor
-):
+def test_generate_topic_report_all_articles_processed_regardless_of_score(mock_db, mock_retriever, mock_processor):
     """
     测试V2版本中，即使文章相关性分数较低，也应该被处理而不是被过滤掉。
     """
@@ -137,14 +129,10 @@ def test_generate_topic_report_all_articles_processed_regardless_of_score(
         article["relevance_score"] = 0.6
     mock_retriever.search.return_value = mock_articles
 
-    reporting_instance = Reporting(
-        db=mock_db, retriever=mock_retriever, processor=mock_processor
-    )
+    reporting_instance = Reporting(db=mock_db, retriever=mock_retriever, processor=mock_processor)
 
     # 执行
-    result = reporting_instance.generate_topic_report(
-        "some topic", core_news=5, summary_news=10
-    )
+    result = reporting_instance.generate_topic_report("some topic", core_news=5, summary_news=10)
 
     # 断言：报告应该被成功生成
     assert result == MOCK_LLM_RESPONSE_CONTENT
@@ -155,16 +143,12 @@ def test_generate_topic_report_all_articles_processed_regardless_of_score(
     assert len(args[2]) == 10
 
 
-def test_generate_topic_report_no_articles_found(
-    mock_db, mock_retriever, mock_processor
-):
+def test_generate_topic_report_no_articles_found(mock_db, mock_retriever, mock_processor):
     """
     测试当检索器未返回任何文章时的行为。
     """
     mock_retriever.search.return_value = []
-    reporting_instance = Reporting(
-        db=mock_db, retriever=mock_retriever, processor=mock_processor
-    )
+    reporting_instance = Reporting(db=mock_db, retriever=mock_retriever, processor=mock_processor)
     result = reporting_instance.generate_topic_report("some topic")
     # 验证返回了正确的提示信息
     assert result == "未能找到与该主题高度相关的已分析文章"
@@ -180,9 +164,7 @@ def test_build_tiered_context_produces_correct_markdown(
     单元测试: 专门验证 _build_tiered_context 方法是否生成了正确的Markdown格式。
     """
     # 1. 准备
-    reporting_instance = Reporting(
-        db=mock_db, retriever=mock_retriever, processor=mock_processor
-    )
+    reporting_instance = Reporting(db=mock_db, retriever=mock_retriever, processor=mock_processor)
     core_articles = [
         {
             "summary": "Core Article 1",
@@ -198,9 +180,7 @@ def test_build_tiered_context_produces_correct_markdown(
     ]
 
     # 2. 执行
-    context = reporting_instance._build_tiered_context(
-        core_articles, background_articles
-    )
+    context = reporting_instance._build_tiered_context(core_articles, background_articles)
 
     # 3. 断言
     # 检查Markdown标题

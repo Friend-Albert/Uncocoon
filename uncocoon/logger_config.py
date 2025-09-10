@@ -28,6 +28,9 @@ def setup_logger() -> logging.Logger:
     # 5. 将唯一的处理器添加到 logger
     logger.addHandler(console_handler)
 
+    # 6. 为第三方库设置更高的日志级别，以避免过多的噪音
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+
     return logger
 
 

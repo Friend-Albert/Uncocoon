@@ -56,9 +56,7 @@ def mock_database_class():
     """模拟Database类。"""
     with patch("uncocoon.retriever.Database") as mock_db_class:
         mock_db_instance = MagicMock()
-        mock_db_instance.get_all_articles_for_indexing.return_value = (
-            MOCK_ARTICLES_FOR_INDEXING
-        )
+        mock_db_instance.get_all_articles_for_indexing.return_value = MOCK_ARTICLES_FOR_INDEXING
         mock_db_class.return_value = mock_db_instance
         yield mock_db_class
 
@@ -68,9 +66,7 @@ def mock_lancedb_table():
     """模拟一个LanceDB的Table对象。"""
     mock_table = MagicMock()
     mock_table.name = "mock_table"
-    mock_table.search.return_value.limit.return_value.to_list.return_value = (
-        MOCK_VECTOR_RESULTS
-    )
+    mock_table.search.return_value.limit.return_value.to_list.return_value = MOCK_VECTOR_RESULTS
     return mock_table
 
 
@@ -80,9 +76,7 @@ def mock_vector_store(mock_lancedb_table):
     mock_vs = MagicMock(spec=VectorStore)
     mock_vs.table = mock_lancedb_table
     # 模拟 query_similar_articles 返回文章ID列表
-    mock_vs.query_similar_articles.return_value = [
-        res["article_id"] for res in MOCK_VECTOR_RESULTS
-    ]
+    mock_vs.query_similar_articles.return_value = [res["article_id"] for res in MOCK_VECTOR_RESULTS]
     return mock_vs
 
 
@@ -96,9 +90,7 @@ def mock_cross_encoder():
         yield mock_encoder_class
 
 
-def test_search_reranker_disabled(
-    mock_config_manager, mock_database_class, mock_vector_store, mock_cross_encoder
-):
+def test_search_reranker_disabled(mock_config_manager, mock_database_class, mock_vector_store, mock_cross_encoder):
     """测试当reranker被禁用时，返回的是混合检索的结果。"""
     retriever = HybridRetriever(vector_store=mock_vector_store)
     results = retriever.search("苹果 半导体", k=3)
@@ -114,9 +106,7 @@ def test_search_reranker_disabled(
     assert "fusion_score" in results[0]
 
 
-def test_search_reranker_enabled(
-    mock_config_manager, mock_database_class, mock_vector_store, mock_cross_encoder
-):
+def test_search_reranker_enabled(mock_config_manager, mock_database_class, mock_vector_store, mock_cross_encoder):
     """测试当reranker被启用时，返回的是重排后的结果。"""
     # 模拟启用reranker的配置
     mock_config_manager.get.side_effect = lambda key, default: {
@@ -150,9 +140,7 @@ def test_search_reranker_enabled(
     assert results[0]["rerank_score"] > results[1]["rerank_score"]
 
 
-def test_retriever_initialization(
-    mock_config_manager, mock_database_class, mock_vector_store
-):
+def test_retriever_initialization(mock_config_manager, mock_database_class, mock_vector_store):
     """测试HybridRetriever的初始化过程。"""
     retriever = HybridRetriever(vector_store=mock_vector_store)
 

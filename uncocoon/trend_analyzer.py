@@ -50,9 +50,7 @@ class TrendAnalyzer:
         self.entity_buffer: List[str] = []
         self.unmatched_buffer: Dict[str, np.ndarray] = {}
 
-        logger.info(
-            f"趋势分析器初始化完成。已加载 {len(self.industry_embeddings)} 个行业基准。"
-        )
+        logger.info(f"趋势分析器初始化完成。已加载 {len(self.industry_embeddings)} 个行业基准。")
 
     def _load_industry_embeddings(self) -> Dict[str, List[float]]:
         """从pickle文件中加载行业嵌入基准。"""
@@ -76,9 +74,7 @@ class TrendAnalyzer:
         try:
             with open(EMBEDDINGS_PATH, "wb") as f:
                 pickle.dump(industry_vectors, f)
-            logger.info(
-                f"已成功将 {len(industry_vectors)} 个行业向量保存到 {EMBEDDINGS_PATH}"
-            )
+            logger.info(f"已成功将 {len(industry_vectors)} 个行业向量保存到 {EMBEDDINGS_PATH}")
         except IOError as e:
             logger.error(f"保存行业向量文件时出错: {e}")
 
@@ -117,9 +113,7 @@ class TrendAnalyzer:
                         self.db.increment_trend_score(industry_name, score)
                 else:
                     # 如果没有匹配到任何行业，则视为孤儿实体
-                    logger.debug(
-                        f"实体 '{entity_text}' 未能匹配任何行业，存入孤儿缓冲区。"
-                    )
+                    logger.debug(f"实体 '{entity_text}' 未能匹配任何行业，存入孤儿缓冲区。")
                     self.unmatched_buffer[entity_text] = np.array(entity_embedding)
 
             # 检查是否需要清空孤儿实体缓冲区
@@ -133,9 +127,7 @@ class TrendAnalyzer:
             self.entity_buffer.clear()
             logger.info("实体批处理完成，缓冲区已清空。")
 
-    def _get_matching_industries(
-        self, entity_embedding: List[float]
-    ) -> List[Tuple[str, float]]:
+    def _get_matching_industries(self, entity_embedding: List[float]) -> List[Tuple[str, float]]:
         """
         计算给定实体嵌入与所有行业基准的匹配。
         返回: 一个列表，包含所有相似度超过阈值的 (行业名, 相似度得分) 元组。
@@ -157,9 +149,7 @@ class TrendAnalyzer:
                 continue
 
             # 计算余弦相似度
-            similarity = np.dot(entity_vec, industry_vec) / (
-                entity_norm * industry_norm
-            )
+            similarity = np.dot(entity_vec, industry_vec) / (entity_norm * industry_norm)
 
             if similarity >= SIMILARITY_THRESHOLD:
                 matched_industries.append((industry_name, similarity))
@@ -171,10 +161,7 @@ class TrendAnalyzer:
         if not self.unmatched_buffer:
             return
 
-        logger.info(
-            f"孤儿实体缓冲区已满 ({len(self.unmatched_buffer)}个)，"
-            f"开始写入二进制文件..."
-        )
+        logger.info(f"孤儿实体缓冲区已满 ({len(self.unmatched_buffer)}个)，开始写入二进制文件...")
 
         # 1. 读取现有数据（如果文件存在）
         try:
@@ -192,10 +179,7 @@ class TrendAnalyzer:
 
         # 3. 如果超出上限，进行修剪
         if len(existing_data) > MAX_ORPHAN_ENTITIES:
-            logger.info(
-                f"孤儿实体数量 ({len(existing_data)}) 超过上限 "
-                f"({MAX_ORPHAN_ENTITIES})，将进行修剪。"
-            )
+            logger.info(f"孤儿实体数量 ({len(existing_data)}) 超过上限 ({MAX_ORPHAN_ENTITIES})，将进行修剪。")
             # 保留最新的 MAX_ORPHAN_ENTITIES 个实体
             keys_to_keep = list(existing_data.keys())[-MAX_ORPHAN_ENTITIES:]
             existing_data = {key: existing_data[key] for key in keys_to_keep}
@@ -206,8 +190,7 @@ class TrendAnalyzer:
             with open(UNMATCHED_ENTITIES_PATH, "wb") as f:
                 pickle.dump(existing_data, f)
             logger.info(
-                f"成功将 {len(self.unmatched_buffer)} 个新孤儿实体写入."
-                f"文件现在总共包含{len(existing_data)} 个实体。"
+                f"成功将 {len(self.unmatched_buffer)} 个新孤儿实体写入.文件现在总共包含{len(existing_data)} 个实体。"
             )
         except IOError as e:
             logger.error(f"写入孤儿实体文件时发生IO错误: {e}")

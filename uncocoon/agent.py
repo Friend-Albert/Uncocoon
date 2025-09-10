@@ -61,9 +61,7 @@ class SmartBriefScheduler:
         根据当前配置清除并重新向调度程序添加所有作业。
         """
         config_manager_instance = get_config_manager()
-        fetch_interval = config_manager_instance.get("scheduler", {}).get(
-            "fetch_interval_minutes", 60
-        )
+        fetch_interval = config_manager_instance.get("scheduler", {}).get("fetch_interval_minutes", 60)
         self.scheduler.add_job(
             self.process_new_articles_task,
             "interval",
@@ -71,9 +69,7 @@ class SmartBriefScheduler:
             id="process_new_articles",
         )
 
-        briefing_times = config_manager_instance.get("scheduler", {}).get(
-            "briefing_times", ["08:00", "18:00"]
-        )
+        briefing_times = config_manager_instance.get("scheduler", {}).get("briefing_times", ["08:00", "18:00"])
         for i, b_time in enumerate(briefing_times):
             hour, minute = b_time.split(":")
             self.scheduler.add_job(
@@ -82,9 +78,7 @@ class SmartBriefScheduler:
                 id=f"generate_briefing_{i}",
             )
 
-        log_interval = config_manager_instance.get("scheduler", {}).get(
-            "log_interval_minutes", 10
-        )
+        log_interval = config_manager_instance.get("scheduler", {}).get("log_interval_minutes", 10)
         self.scheduler.add_job(
             self.log_db_stats_task,
             "interval",

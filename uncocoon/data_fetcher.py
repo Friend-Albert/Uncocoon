@@ -97,9 +97,7 @@ class DataFetcher:
                 response = requests.get(feed_url, timeout=10)
                 response.raise_for_status()  # 检查 HTTP 错误
 
-                content = response.content.decode(
-                    response.encoding or "utf-8", errors="ignore"
-                )
+                content = response.content.decode(response.encoding or "utf-8", errors="ignore")
 
                 # 预处理：替换常见的非标准 HTML 实体
                 content = re.sub(r"&nbsp;", " ", content, flags=re.IGNORECASE)
@@ -113,9 +111,7 @@ class DataFetcher:
                 feed = feedparser.parse(content)
                 if feed.bozo:
                     # 如果 feed 格式不正确，feed.bozo 为 true
-                    logger.warning(
-                        f"RSS 源 {feed_url} 格式不正确: {feed.bozo_exception}"
-                    )
+                    logger.warning(f"RSS 源 {feed_url} 格式不正确: {feed.bozo_exception}")
                 successful_feeds.append(feed_url)
             except Exception as e:
                 logger.warning(f"检查 RSS 源失败: {feed_url} - 错误: {e}")
@@ -141,9 +137,7 @@ class DataFetcher:
         # 如果已由启动检查设置，则使用会话特定的列表，
         # 否则使用配置文件中的列表。
         feeds_to_fetch = (
-            self.session_rss_feeds
-            if self.session_rss_feeds is not None
-            else get_config_manager().get("rss_feeds", [])
+            self.session_rss_feeds if self.session_rss_feeds is not None else get_config_manager().get("rss_feeds", [])
         )
         logger.info(f"开始从 {len(feeds_to_fetch)} 个 RSS 源获取文章...")
 
@@ -154,19 +148,15 @@ class DataFetcher:
                 if "/rss" in feed_url
                 else feed_url.split("/feed")[0]
                 if "/feed" in feed_url
-                else feed_url.replace("http://", "")
-                .replace("https://", "")
-                .split("/")[0]
+                else feed_url.replace("http://", "").replace("https://", "").split("/")[0]
             )
 
             headers = {
                 "User-Agent": (
-                    "Mozilla/5.0 (compatible; Feedly/1.0; "
-                    "+http://www.feedly.com/fetcher.html)"
+                    "Mozilla/5.0 (compatible; Feedly/1.0; +http://www.feedly.com/fetcher.html)"
                 ),  # 伪装成Feedly
                 "Accept": (
-                    "application/rss+xml, application/atom+xml, "
-                    "application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5"
+                    "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5"
                 ),
                 "Referer": base_url,
                 "Accept-Encoding": "gzip, deflate, br",
@@ -185,9 +175,7 @@ class DataFetcher:
                     try:
                         content = response.content.decode("gbk")
                     except UnicodeDecodeError:
-                        content = response.content.decode(
-                            response.encoding or "latin-1", errors="replace"
-                        )
+                        content = response.content.decode(response.encoding or "latin-1", errors="replace")
 
                 # 预处理：替换常见的非标准 HTML 实体，例如 &nbsp; 为空格
                 # 这是一种启发式方法，旨在解决特定类型的解析问题
@@ -203,10 +191,7 @@ class DataFetcher:
                 feed = feedparser.parse(content)
 
                 if feed.bozo:
-                    logger.info(
-                        f"RSS 源 {feed_url} 格式不规范 (bozo error): "
-                        f"{feed.bozo_exception}"
-                    )
+                    logger.info(f"RSS 源 {feed_url} 格式不规范 (bozo error): {feed.bozo_exception}")
 
                 vaild_article = 0
                 for entry in feed.entries:
@@ -219,9 +204,7 @@ class DataFetcher:
                         continue
 
                     summary = self._clean_html_content(entry.get("summary", ""))
-                    content = self._clean_html_content(
-                        entry.get("description", summary)
-                    )
+                    content = self._clean_html_content(entry.get("description", summary))
 
                     # --- 2. 转换发布日期 ---
                     # 如果解析失败或条目中没有日期，则默认为当前时间
@@ -229,9 +212,7 @@ class DataFetcher:
                     if hasattr(entry, "published_parsed") and entry.published_parsed:
                         # 将 feedparser 的 time.struct_time 格式转换为
                         # 标准的 datetime 对象
-                        published_date = datetime.fromtimestamp(
-                            mktime(entry.published_parsed)
-                        )
+                        published_date = datetime.fromtimestamp(mktime(entry.published_parsed))
 
                     # --- 3. 应用关键词过滤 ---
                     # 将标题和摘要拼接起来，用于关键词搜索，以提高匹配范围
@@ -255,18 +236,13 @@ class DataFetcher:
                         "title": title,
                         "link": link,
                         "summary": summary,
-                        "content": entry.get(
-                            "description", summary
-                        ),  # 使用 description，回退到 summary
+                        "content": entry.get("description", summary),  # 使用 description，回退到 summary
                         "published_date": published_date,
                     }
                     vaild_article += 1
                     all_new_articles.append(article)
                     links_in_this_run.add(link)  # 将新链接添加到本次运行的集合中
-                logger.debug(
-                    f"源: {feed.feed.get('title', feed_url)}处理完毕, "
-                    f"共获取{vaild_article}篇通过过滤的文章"
-                )
+                logger.debug(f"源: {feed.feed.get('title', feed_url)}处理完毕, 共获取{vaild_article}篇通过过滤的文章")
 
             except Exception as e:
                 # 如果在处理某个 RSS 源时发生任何预料之外的错误，

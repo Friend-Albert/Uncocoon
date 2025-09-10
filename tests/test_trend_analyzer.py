@@ -84,9 +84,7 @@ class TestTrendAnalyzer(unittest.TestCase):
 
         # 每次测试前重新初始化 TrendAnalyzer
         llm_processor_mock = self.mock_llm_processor
-        with patch(
-            "uncocoon.trend_analyzer.LLMProcessor", return_value=llm_processor_mock
-        ):
+        with patch("uncocoon.trend_analyzer.LLMProcessor", return_value=llm_processor_mock):
             self.analyzer = TrendAnalyzer(db=self.mock_db)
 
     def tearDown(self):
@@ -174,21 +172,15 @@ class TestTrendAnalyzer(unittest.TestCase):
         # GPT-4 应该匹配到 人工智能与算法
         gpt4_embedding = MOCK_ENTITY_EMBEDDINGS["GPT-4"]
         gpt4_match = self.analyzer._get_matching_industries(gpt4_embedding)
-        self.mock_db.increment_trend_score.assert_any_call(
-            "人工智能与算法", gpt4_match[0][1]
-        )
+        self.mock_db.increment_trend_score.assert_any_call("人工智能与算法", gpt4_match[0][1])
         # 英伟达 应该匹配到 半导体与集成电路
         nvidia_embedding = MOCK_ENTITY_EMBEDDINGS["英伟达"]
         nvidia_match = self.analyzer._get_matching_industries(nvidia_embedding)
-        self.mock_db.increment_trend_score.assert_any_call(
-            "半导体与集成电路", nvidia_match[0][1]
-        )
+        self.mock_db.increment_trend_score.assert_any_call("半导体与集成电路", nvidia_match[0][1])
         # 特斯拉 应该匹配到 新能源技术
         tesla_embedding = MOCK_ENTITY_EMBEDDINGS["特斯拉"]
         tesla_match = self.analyzer._get_matching_industries(tesla_embedding)
-        self.mock_db.increment_trend_score.assert_any_call(
-            "新能源技术", tesla_match[0][1]
-        )
+        self.mock_db.increment_trend_score.assert_any_call("新能源技术", tesla_match[0][1])
 
         # 智能零售应该匹配到 人工智能与算法 和 大消费与零售
         embedding = MOCK_ENTITY_EMBEDDINGS["智能零售"]
@@ -229,9 +221,7 @@ class TestTrendAnalyzer(unittest.TestCase):
         # 测试 shutdown 方法
         self.analyzer.add_entity("GPT-4")  # 留下一个实体在缓冲区
         # 使用字典赋值来代替 append
-        self.analyzer.unmatched_buffer["孤儿实体X"] = MOCK_ENTITY_EMBEDDINGS[
-            "未知实体A"
-        ]
+        self.analyzer.unmatched_buffer["孤儿实体X"] = MOCK_ENTITY_EMBEDDINGS["未知实体A"]
 
         self.analyzer.shutdown()
 

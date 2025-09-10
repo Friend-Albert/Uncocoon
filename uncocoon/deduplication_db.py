@@ -71,9 +71,7 @@ class DeduplicationDB:
             with self.conn:
                 beijing_tz = timezone("Asia/Shanghai")
                 now_beijing = datetime.now(beijing_tz)
-                self.conn.execute(
-                    sql, (link, now_beijing.strftime("%Y-%m-%d %H:%M:%S"))
-                )
+                self.conn.execute(sql, (link, now_beijing.strftime("%Y-%m-%d %H:%M:%S")))
             return True
         except sqlite3.IntegrityError:
             # 链接已存在
@@ -91,9 +89,7 @@ class DeduplicationDB:
             bool: 如果链接存在，则返回 True，否则返回 False。
         """
         try:
-            cursor = self.conn.execute(
-                "SELECT 1 FROM processed_links WHERE link = ?", (link,)
-            )
+            cursor = self.conn.execute("SELECT 1 FROM processed_links WHERE link = ?", (link,))
             return cursor.fetchone() is not None
         except sqlite3.Error as e:
             logger.error(f"检查链接是否存在于去重数据库时出错: {e}")
@@ -116,9 +112,7 @@ class DeduplicationDB:
                     (cutoff_date_str,),
                 )
                 deleted_count = cursor.rowcount
-                logger.info(
-                    f"已从去重数据库删除 {deleted_count} 条 {days} 天前的旧链接。"
-                )
+                logger.info(f"已从去重数据库删除 {deleted_count} 条 {days} 天前的旧链接。")
         except sqlite3.Error as e:
             logger.error(f"删除去重数据库旧链接时出错: {e}")
 

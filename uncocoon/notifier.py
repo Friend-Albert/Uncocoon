@@ -81,7 +81,7 @@ class Notifier:
             )
             for article in articles:
                 article_text = (
-                    f"[{article['title']}]({article['link']})\n" f"<font color='grey'>摘要: {article['summary']}</font>"
+                    f"[{article['title']}]({article['link']})\n<font color='grey'>摘要: {article['summary']}</font>"
                 )
                 article_elements.append(
                     {
@@ -91,7 +91,7 @@ class Notifier:
                 )
 
         total_tokens = usage_data.get("prompt_tokens", 0) + usage_data.get("completion_tokens", 0)
-        stat_text = f"本次消耗: {total_tokens} tokens | " f"预估成本: ${estimated_cost:.4f}"
+        stat_text = f"本次消耗: {total_tokens} tokens | 预估成本: ${estimated_cost:.4f}"
         stat_element = {
             "tag": "note",
             "elements": [{"content": stat_text, "tag": "plain_text"}],

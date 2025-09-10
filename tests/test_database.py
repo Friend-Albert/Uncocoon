@@ -36,9 +36,7 @@ def test_database_operations(tmp_path):
     full_content_1 = "Full content of article 1."
 
     # 保存第一篇文章
-    article_id_1 = db.save_processed_article(
-        article_data_1, llm_result_1, usage_data_1, full_content_1
-    )
+    article_id_1 = db.save_processed_article(article_data_1, llm_result_1, usage_data_1, full_content_1)
     assert article_id_1 is not None
 
     # 验证文章是否存在
@@ -66,9 +64,7 @@ def test_database_operations(tmp_path):
     assert len(db.get_unsent_articles_for_briefing()) == 0
 
     # 5. 执行与验证 (阶段四): 保存分析报告
-    report_id = db.save_analysis_report(
-        "Test Topic", "This is a test report.", [article_id_1]
-    )
+    report_id = db.save_analysis_report("Test Topic", "This is a test report.", [article_id_1])
     assert report_id is not None
 
     # 6. 执行与验证 (阶段五): 删除旧文章

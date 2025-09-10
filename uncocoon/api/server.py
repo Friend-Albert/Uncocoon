@@ -102,9 +102,7 @@ async def generate_report(
     return {"message": "报告生成任务已在后台启动", "topic": report_req.topic}
 
 
-@app.get(
-    "/api/v1/reports/latest", tags=["Report Retrieval"], response_model=ReportResponse
-)
+@app.get("/api/v1/reports/latest", tags=["Report Retrieval"], response_model=ReportResponse)
 async def get_latest_report(core_agent: APICore = Depends(get_core_agent)):
     """
     获取最新的一份分析报告。
@@ -120,17 +118,13 @@ async def get_latest_report(core_agent: APICore = Depends(get_core_agent)):
     tags=["Report Retrieval"],
     response_model=ReportResponse,
 )
-async def get_report_by_id(
-    report_id: int, core_agent: APICore = Depends(get_core_agent)
-):
+async def get_report_by_id(report_id: int, core_agent: APICore = Depends(get_core_agent)):
     """
     根据ID获取指定的分析报告。
     """
     report = core_agent.get_report_by_id(report_id)
     if not report:
-        raise HTTPException(
-            status_code=404, detail=f"Report with id {report_id} not found"
-        )
+        raise HTTPException(status_code=404, detail=f"Report with id {report_id} not found")
     return report
 
 
@@ -148,9 +142,7 @@ async def search_report_by_topic(
     """
     report = core_agent.get_report_by_topic(search_req.topic)
     if not report:
-        raise HTTPException(
-            status_code=404, detail=f"Report with topic '{search_req.topic}' not found"
-        )
+        raise HTTPException(status_code=404, detail=f"Report with topic '{search_req.topic}' not found")
     return report
 
 
@@ -169,9 +161,7 @@ async def get_all_briefings(
     获取所有已存储的【定时宏观简报】。
     """
     ascending = order == "asc"
-    briefings = core_agent.vector_store.list_all_briefings(
-        sort_by=sort_by, ascending=ascending, limit=limit
-    )
+    briefings = core_agent.vector_store.list_all_briefings(sort_by=sort_by, ascending=ascending, limit=limit)
     return briefings
 
 

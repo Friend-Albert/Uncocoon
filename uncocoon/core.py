@@ -11,7 +11,8 @@ from uncocoon.config import get_config_manager
 from uncocoon.data_fetcher import DataFetcher
 from uncocoon.database import Database
 from uncocoon.deduplication_db import DeduplicationDB
-from uncocoon.llm_processor import LLMConnectionError, LLMProcessor
+from uncocoon.exceptions import LLMConnectionError
+from uncocoon.llm_processor import LLMProcessor
 from uncocoon.logger_config import logger
 from uncocoon.notifier import Notifier
 from uncocoon.trend_analyzer import UNMATCHED_ENTITIES_PATH, TrendAnalyzer
@@ -159,9 +160,7 @@ class SmartBriefCore:
                         )
                     else:
                         logger.warning(
-                            f"文章保存失败: {article['title']}-"
-                            f"{llm_result.get('importance')}-"
-                            f"{total_tokens} tokens"
+                            f"文章保存失败: {article['title']}-{llm_result.get('importance')}-{total_tokens} tokens"
                         )
 
             except LLMConnectionError as e:
@@ -340,7 +339,7 @@ class SmartBriefCore:
 
         # 3. 检查实体数量是否达到阈值
         if len(orphan_data) < MIN_ENTITIES_FOR_CLUSTERING:
-            logger.info(f"孤儿实体数量 ({len(orphan_data)}) 未达到聚类阈值 " f"({MIN_ENTITIES_FOR_CLUSTERING})，跳过。")
+            logger.info(f"孤儿实体数量 ({len(orphan_data)}) 未达到聚类阈值 ({MIN_ENTITIES_FOR_CLUSTERING})，跳过。")
             return
 
         logger.info(f"孤儿实体数量达到阈值，开始执行聚类分析 ({len(orphan_data)} 个实体)。")
@@ -402,7 +401,7 @@ class SmartBriefCore:
 
                 # --- 核心逻辑修改：为新的趋势概念生成专属的嵌入向量 ---
                 logger.debug(f"为新趋势 '{new_trend_name}' 生成专属嵌入向量...")
-                trend_description = f"{analysis_result['proposed_name']}: " f"{analysis_result['insight_summary']}"
+                trend_description = f"{analysis_result['proposed_name']}: {analysis_result['insight_summary']}"
                 new_vector = self.processor.get_embedding(trend_description)
 
                 if new_vector is None:
@@ -447,8 +446,7 @@ class SmartBriefCore:
             if current_trend_count > max_trends:
                 num_to_evict = current_trend_count - max_trends
                 logger.info(
-                    f"趋势总数 ({current_trend_count}) 已超过上限 ({max_trends})，"
-                    f"开始驱逐 {num_to_evict} 个最冷趋势。"
+                    f"趋势总数 ({current_trend_count}) 已超过上限 ({max_trends})，开始驱逐 {num_to_evict} 个最冷趋势。"
                 )
 
                 coldest_trends = self.db.get_coldest_trends(limit=num_to_evict)
@@ -461,7 +459,7 @@ class SmartBriefCore:
                             self.db.delete_trend(trend_name)
                             logger.warning(f"已驱逐趋势: {trend_name}")
                         else:
-                            logger.warning(f"尝试驱逐趋势 '{trend_name}'，但在向量字典中未找到，" f"可能已被删除。")
+                            logger.warning(f"尝试驱逐趋势 '{trend_name}'，但在向量字典中未找到，可能已被删除。")
 
             # 7. 持久化更新后的主趋势向量文件
             self.trend_analyzer.save_industry_vectors(industry_vectors)
