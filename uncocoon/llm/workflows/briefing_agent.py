@@ -3,7 +3,7 @@ import json
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
-from uncocoon.llm_services.core_llm_client import CoreLLMClient
+from uncocoon.llm.client import CoreLLMClient
 from uncocoon.logger_config import logger
 
 

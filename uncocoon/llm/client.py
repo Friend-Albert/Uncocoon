@@ -38,6 +38,8 @@ class CoreLLMClient:
         temperature: Optional[float] = None,
         timeout: Optional[int] = None,
         extra_body: Optional[Dict[str, Any]] = None,
+        tools: Optional[List[Dict[str, Any]]] = None,  # 新增 tools 参数
+        tool_choice: Optional[str] = None,  # 新增 tool_choice 参数
     ) -> Any:
         """
         执行聊天补全请求。
@@ -50,6 +52,8 @@ class CoreLLMClient:
                 temperature=temperature,
                 timeout=timeout,
                 extra_body=extra_body,
+                tools=tools,  # 传递 tools 参数
+                tool_choice=tool_choice,  # 传递 tool_choice 参数
             )
             return response
         except Exception as e:

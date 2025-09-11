@@ -2,11 +2,11 @@
 
 from typing import Any, Dict, List, Optional, Tuple
 
-from uncocoon.llm_services.article_agent import ArticleAgent
-from uncocoon.llm_services.briefing_agent import BriefingAgent
-from uncocoon.llm_services.content_fetcher import ContentFetcher
-from uncocoon.llm_services.core_llm_client import CoreLLMClient
-from uncocoon.llm_services.trend_agent import TrendAgent
+from uncocoon.llm.client import CoreLLMClient
+from uncocoon.llm.workflows.article_agent import ArticleAgent
+from uncocoon.llm.workflows.briefing_agent import BriefingAgent
+from uncocoon.llm.workflows.content_fetcher import ContentFetcher
+from uncocoon.llm.workflows.trend_agent import TrendAgent
 
 # 导入共享的 logger
 

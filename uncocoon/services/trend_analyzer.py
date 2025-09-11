@@ -6,9 +6,9 @@ from typing import Dict, List, Tuple
 
 import numpy as np
 
-from uncocoon.database import Database
-from uncocoon.llm_processor import LLMProcessor
+from uncocoon.llm.processor import LLMProcessor
 from uncocoon.logger_config import logger
+from uncocoon.storage.database import Database
 
 # --- 核心常量 ---
 # 批处理大小：当待处理实体达到此数量时，触发一次统一计算

@@ -17,6 +17,9 @@ text_model:
   base_url: YOUR_TEXT_MODEL_BASE_URL # e.g., "https://ark.cn-beijing.volces.com/api/v3" or "http://localhost:8000/v1"
   model_name: YOUR_TEXT_MODEL_NAME
 
+# Tavily API 配置 (用于 Web 搜索)
+tavily_api_key: YOUR_TAVILY_API_KEY # !!! IMPORTANT: Replace with your actual Tavily API Key
+
 # 向量模型 API 配置
 embedding_model:
   api_key: YOUR_EMBEDDING_MODEL_API_KEY  # Can be the same or different from the text model

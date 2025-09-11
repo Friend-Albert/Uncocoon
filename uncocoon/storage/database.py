@@ -473,6 +473,7 @@ class Database:
         sql = """
             SELECT
                 a.id,
+                a.title,
                 a.summary,
                 a.importance,
                 a.published_time,

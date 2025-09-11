@@ -4,8 +4,8 @@ import os
 from typing import Any, Dict, Optional, Tuple
 
 from uncocoon.exceptions import LLMConnectionError
-from uncocoon.llm_services.content_fetcher import ContentFetcher
-from uncocoon.llm_services.core_llm_client import CoreLLMClient
+from uncocoon.llm.client import CoreLLMClient
+from uncocoon.llm.workflows.content_fetcher import ContentFetcher
 from uncocoon.logger_config import logger
 
 

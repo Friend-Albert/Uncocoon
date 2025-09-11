@@ -8,15 +8,15 @@ import numpy as np
 from sklearn.cluster import DBSCAN
 
 from uncocoon.config import get_config_manager
-from uncocoon.data_fetcher import DataFetcher
-from uncocoon.database import Database
-from uncocoon.deduplication_db import DeduplicationDB
 from uncocoon.exceptions import LLMConnectionError
-from uncocoon.llm_processor import LLMProcessor
+from uncocoon.llm.processor import LLMProcessor
 from uncocoon.logger_config import logger
-from uncocoon.notifier import Notifier
-from uncocoon.trend_analyzer import UNMATCHED_ENTITIES_PATH, TrendAnalyzer
-from uncocoon.vector_store import VectorStore
+from uncocoon.services.data_fetcher import DataFetcher
+from uncocoon.services.notifier import Notifier
+from uncocoon.services.trend_analyzer import UNMATCHED_ENTITIES_PATH, TrendAnalyzer
+from uncocoon.storage.database import Database
+from uncocoon.storage.deduplication_db import DeduplicationDB
+from uncocoon.storage.vector_store import VectorStore
 
 # --- 孤儿实体聚类任务的常量 ---
 MIN_ENTITIES_FOR_CLUSTERING = 100

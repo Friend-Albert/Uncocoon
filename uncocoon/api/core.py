@@ -1,37 +1,28 @@
-# uncocoon/api/core.py
-from uncocoon.database import Database
-from uncocoon.llm_processor import LLMProcessor
+"""
+为 FastAPI 服务提供核心业务逻辑。
+"""
+
+from uncocoon.agents.orchestrator import DeepSearchOrchestrator
 from uncocoon.logger_config import logger
-from uncocoon.reporting import Reporting
-from uncocoon.retriever import HybridRetriever
-from uncocoon.vector_store import VectorStore
+from uncocoon.storage.database import Database
 
 
 class APICore:
     """
-    一个专为API服务设计的轻量级核心类。
+    一个专为API服务设计的核心类。
 
-    这个类只包含响应API请求所必需的最小化组件集，
-    以确保API服务进程的低内存占用和高效率。
-    它移除了后台任务处理相关的重型组件，如DataFetcher和Notifier。
+    这个类在启动时会初始化并持有一个 DeepSearchOrchestrator 实例，
+    负责处理所有与 Agent 相关的业务逻辑。
     """
 
     def __init__(self):
         """
-        初始化APICore的最小依赖项。
+        初始化APICore的依赖项。
         """
-        # 数据库和向量存储是API查询的基础
         self.db = Database()
-        self.vector_store = VectorStore()
-
-        # 为了支持报告生成，我们需要Retriever和Reporting模块。
-        # LLMProcessor是Reporting模块的依赖项，因此也需要实例化。
-        # 注意：这里的LLMProcessor实例将仅在按需生成报告时使用。
-        self.retriever = HybridRetriever(vector_store=self.vector_store)
-        self.processor = LLMProcessor()
-        self.reporting = Reporting(self.db, self.retriever, self.processor)
-
-        logger.info("APICore 初始化完成，包含 Database, VectorStore, 和 Reporting。")
+        # 在API核心启动时，创建并持有一个总指挥官的单例
+        self.orchestrator = DeepSearchOrchestrator()
+        logger.info("APICore 初始化完成，DeepSearchOrchestrator 已准备就绪。")
 
     def get_report_by_id(self, report_id: int):
         """根据ID获取单个报告。"""
@@ -49,22 +40,33 @@ class APICore:
         """检查近期是否已存在关于该主题的报告。"""
         return self.db.find_recent_report_by_topic(topic)
 
-    def generate_report_for_topic(self, topic: str):
+    async def generate_report_for_topic(self, topic: str):
         """
-        根据给定主题生成报告。
-        这是对reporting模块功能的直接封装，以供API调用。
+        根据给定主题，启动 Agent 团队在后台生成一份深度分析报告并存入数据库。
+
+        Args:
+            topic: 用户输入的研究主题。
         """
-        logger.info(f"--- [API任务开始] 为主题 '{topic}' 生成报告 ---")
+        logger.info(f"--- [后台任务开始] 为主题 '{topic}' 生成报告 ---")
         try:
-            report_content = self.reporting.generate_topic_report(topic)
+            # 直接调用 orchestrator 的 run 方法，等待最终结果
+            report_content = await self.orchestrator.run(topic)
+
             if report_content:
-                logger.info(f"成功为主题 '{topic}' 生成并存储报告。")
+                # 将生成的报告存入数据库，以便将来检索
+                # 注意：当前 Agent 流程不返回源文章ID，因此我们传入一个空列表
+                report_id = self.db.save_analysis_report(topic, report_content, [])
+                if report_id:
+                    logger.info(f"报告已成功存入数据库, ID: {report_id}")
+                else:
+                    logger.error("无法将生成的报告存入数据库。")
             else:
-                logger.error(f"为主题 '{topic}' 生成报告失败。")
+                logger.warning(f"Orchestrator 为主题 '{topic}' 返回了空报告，不进行存储。")
+
         except Exception as e:
-            logger.error(f"生成报告任务发生严重错误: {e}", exc_info=True)
+            logger.error(f"为主题 '{topic}' 生成报告的后台任务发生严重错误: {e}", exc_info=True)
         finally:
-            logger.info(f"--- [API任务结束] 为主题 '{topic}' 的报告生成 ---")
+            logger.info(f"--- [后台任务结束] 主题: '{topic}' ---")
 
     def get_high_importance_news(self, n: int = 10):
         """

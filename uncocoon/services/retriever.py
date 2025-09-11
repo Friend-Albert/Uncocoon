@@ -1,11 +1,13 @@
+import json
+
 import jieba
 from rank_bm25 import BM25Okapi
 from sentence_transformers import CrossEncoder
 
 from uncocoon.config import get_config_manager
-from uncocoon.database import Database
 from uncocoon.logger_config import logger
-from uncocoon.vector_store import VectorStore
+from uncocoon.storage.database import Database
+from uncocoon.storage.vector_store import VectorStore
 
 
 class HybridRetriever:
@@ -82,12 +84,26 @@ class HybridRetriever:
 
         logger.info(f"开始对查询进行混合检索: '{query}'")
 
-        # 1. 向量检索 (已修复)
-        vector_article_ids = self.vector_store.query_similar_articles(query_text=query, n_results=k * 2)
+        # 1. 向量检索
+        vector_search_output = self.vector_store.query_similar_articles(query_text=query, n_results=k * 2)
+        logger.debug(
+            "[DIAGNOSTIC] Vector store output: %s",
+            json.dumps(vector_search_output, ensure_ascii=False, default=str),
+        )
+
+        # 从向量检索返回的字典列表中，安全地提取出 article_id
+        vector_article_ids = []
+        for result in vector_search_output:
+            if article_id := result.get("article_id"):
+                vector_article_ids.append(article_id)
         vector_results = [
             self.documents_map[article_id] for article_id in vector_article_ids if article_id in self.documents_map
         ]
         logger.info(f"向量检索召回 {len(vector_results)} 个结果。")
+        logger.debug(
+            "[DIAGNOSTIC] vector_results content: %s",
+            json.dumps(vector_results, ensure_ascii=False, indent=2, default=str),
+        )
 
         # 2. 关键词检索
         tokenized_query = list(jieba.cut_for_search(query))
@@ -95,6 +111,10 @@ class HybridRetriever:
         top_n_indices = sorted(range(len(bm25_scores)), key=lambda i: bm25_scores[i], reverse=True)[: k * 2]
         bm25_results = [self.documents_map[self.doc_ids_for_bm25[i]] for i in top_n_indices]
         logger.info(f"BM25检索召回 {len(bm25_results)} 个结果。")
+        logger.debug(
+            "[DIAGNOSTIC] bm25_results content: %s",
+            json.dumps(bm25_results, ensure_ascii=False, indent=2, default=str),
+        )
 
         # 3. RRF 结果融合
         fused_scores = {}
@@ -123,11 +143,19 @@ class HybridRetriever:
                 doc_info["fusion_score"] = score
                 hybrid_results.append(doc_info)
         logger.info(f"混合检索完成，融合后返回 {len(hybrid_results)} 个结果。")
+        logger.debug(
+            "[DIAGNOSTIC] hybrid_results content: %s",
+            json.dumps(hybrid_results, ensure_ascii=False, indent=2, default=str),
+        )
 
         # 4. 重排 (可选)
         if self.use_reranker and self.reranker:
             reranked_results = self.rerank(query, hybrid_results)
             logger.info(f"重排完成，精选出 {len(reranked_results)} 个结果。")
+            logger.debug(
+                "[DIAGNOSTIC] reranked_results content: %s",
+                json.dumps(reranked_results, ensure_ascii=False, indent=2, default=str),
+            )
             return reranked_results[:rerank_k]
         else:
             return hybrid_results

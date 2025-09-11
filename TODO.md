@@ -34,17 +34,67 @@
     - [x] **步骤7: 迁移趋势分析Agent**: 创建 `uncocoon/llm_services/trend_agent.py` 文件，并将 `get_trend_analysis_for_cluster` 和 `is_cluster_coherent` 方法迁移过去。
     - [x] **步骤8: 改造 `LLMProcessor` 为外观模式**: 修改 `LLMProcessor` 的 `__init__` 方法，使其实例化所有上述服务/Agent，并将其公共方法委托给这些内部实例。
 
-- [ ] **任务4.1: (AI亮点#2) 实现基于Web搜索的深度研究代理 (V1.1)**
-  - **目标**: 构建一个能模拟人类专家进行研究的智能代理。该代理能将一个模糊主题拆解为具体问题，主动进行Web搜索，并综合信息生成一份深度分析报告。
-  - **简历价值**: **这直接对标了Google、Perplexity等业界顶级AI应用的“搜索生成”核心架构。** 它证明了您不仅能使用RAG，更有能力设计和编排复杂的多步Agent工作流，是AI工程能力的有力证明。
-  - **具体步骤 (V1.1 简化版)**:
-    - [ ] **步骤1: 规划(Planning)**: 创建 `_plan_research` 函数。它将接收用户主题，调用LLM（使用`prompt_agent_planning.txt`）将其拆解为一系列可搜索的子问题列表。
-    - [ ] **步骤2: 搜索(Searching)**: 创建 `_execute_searches` 函数。它将为每个子问题调用 `google_web_search` 工具，并收集返回的链接和摘要。
-    - [ ] **步骤3: 提取(Extraction)**: 创建 `_fetch_and_extract_content` 函数。此函数将实现“获取原始HTML -> 专业库提取”的最佳实践。它会筛选出Top 2的搜索结果URL，使用 `requests` 库获取HTML，然后利用 `trafilatura` 库从HTML中精准提取干净的正文内容。
-    - [ ] **步骤4: 综合(Synthesis)**: 创建 `_synthesize_report` 函数。它将把原始主题、研究计划（子问题）和所有抓取到的网页内容打包成一个终极Prompt（使用`prompt_agent_synthesis.txt`），交给LLM生成最终的、带引用标记的报告。
-    - [ ] **步骤5: 整合与服务**:
-        - 在 `uncocoon/` 下创建 `deep_search_agent.py` 模块来组织上述函数。
-        - 在 `uncocoon/api/server.py` 中创建一个新的API端点 `POST /api/v1/deep_report`，用于接收主题并触发整个代理流程。
+- [ ] **任务4.1: (AI亮点#2) 实现基于多智能体协作的深度研究代理**
+  - **目标**: 构建一个能模拟人类专家进行研究的智能代理。该代理能将一个模糊主题拆解为具体问题，智能地调度内部知识库和外部Web搜索，并综合信息生成一份深度分析报告。
+  - **简历价值**: **这直接对标了业界顶级AI应用的“搜索生成”核心架构，特别是其多智能体协作和动态规划能力。** 它证明了您不仅能使用RAG，更有能力设计和编排复杂、鲁棒的多步Agent工作流，是AI工程能力的有力证明。
+  - **具体步骤**:
+    - **第一阶段：引入核心Agent框架**
+      - **作用**: 为多智能体系统搭建基础骨架，引入Agent间通信机制和状态管理。
+      - **任务 1.1：引入核心Agent基类**
+        - **作用**: 提供 `Agent`、`Supervisor`、`Worker`、`Summary` 等核心角色的抽象定义。
+        - **操作**: 将 `Deep Search MCP` 中 `agent/agent.py` (基类 `Agent`)、`agent/supervisor.py` (`Supervisor` 类)、`agent/worker.py` (`Worker` 类)、`agent/summary.py` (`Summary` 类) 的核心代码，复制到 `Uncocoon/uncocoon/agents/` 目录下。
+        - **文件**：`Uncocoon/uncocoon/agents/base_agent.py`, `Uncocoon/uncocoon/agents/supervisor.py`, `Uncocoon/uncocoon/agents/worker.py`, `Uncocoon/uncocoon/agents/summary.py`
+      - **任务 1.2：定义Agent间通信事件**
+        - **作用**: 规范Agent之间以及Agent向外部（如前端）流式报告进展和结果的方式。
+        - **操作**: 将 `Deep Search MCP` 中 `models/events.py` 定义的事件复制到 `Uncocoon/uncocoon/models/` 目录下。
+        - **文件**：`Uncocoon/uncocoon/models/events.py`
+      - **任务 1.3：适配状态管理**
+        - **作用**: 确保Agent在执行过程中能够持久化和恢复其状态（如规划、中间结果），支持会话管理。
+        - **操作**: 将 `Deep Search MCP` 中 `state/deep_search_state.py` 定义的 `DeepSearchState` 和 `GlobalState` 概念，复制到 `Uncocoon/uncocoon/state/` 目录下。
+        - **文件**：`Uncocoon/uncocoon/state/deep_search_state.py`, `Uncocoon/uncocoon/state/global_state.py`
+      - **任务 1.4：统一LLM调用接口**
+        - **作用**: 确保所有新Agent能够统一、便捷地调用 `Uncocoon` 现有配置的LLM服务。
+        - **操作**: 无需新建文件，确保新Agent使用 `Uncocoon/uncocoon/llm_services/core_llm_client.py` 中的 `CoreLLMClient`。
+
+    - **第二阶段：实现核心Worker（专家）**
+      - **作用**: 实现负责具体信息获取和内容生成的专业Agent。
+      - **任务 2.1：实现“知识库专家”（Knowledge Base Worker）**
+        - **作用**: 负责从 `Uncocoon` 内部的 `LanceDB` 知识库中检索相关信息。
+        - **操作**: 创建 `Uncocoon/uncocoon/agents/workers/knowledge_base_worker.py`，封装对 `HybridRetriever.search()` 的调用。
+        - **文件**：`Uncocoon/uncocoon/agents/workers/knowledge_base_worker.py`
+      - **任务 2.2：实现“网络搜索专家”（Web Search Worker）**
+        - **作用**: 负责执行外部网络搜索，弥补内部知识库的信息不足。
+        - **操作**: 创建 `Uncocoon/uncocoon/agents/workers/web_search_worker.py`，封装对外部搜索引擎API的调用。
+        - **文件**：`Uncocoon/uncocoon/agents/workers/web_search_worker.py`
+        - **决策**：使用 **Tavily API**。我们已经通过`curl`命令在服务器上验证了其API `api.tavily.com` 的网络连通性，确认可以稳定访问。
+      - **任务 2.3：实现“LLM生成专家”（LLM Generator Worker）**
+        - **作用**: 负责根据收集到的信息和分析指令，生成深度分析报告。
+        - **操作**: 创建 `Uncocoon/uncocoon/agents/workers/llm_generator_worker.py`，调用 `CoreLLMClient.chat_completion()` 并使用专门的Prompt。
+        - **文件**：`Uncocoon/uncocoon/agents/workers/llm_generator_worker.py`
+
+    - **第三阶段：改造Supervisor与集成**
+      - **作用**: 将Agent团队整合为可执行的流程，并暴露给外部调用。
+      - **任务 3.1：改造`Supervisor`的规划逻辑**
+        - **作用**: 赋予 `Supervisor` 智能规划和动态调整计划的能力，使其能有效调度不同类型的Worker。
+        - **操作**: 修改 `Uncocoon/uncocoon/agents/supervisor.py` 中的 `_make_planning` 和 `_update_planning` 方法，并适配Prompt模板。
+        - **文件**：`Uncocoon/uncocoon/agents/supervisor.py`, `Uncocoon/uncocoon/prompts/planning_prompts.py`
+      - **任务 3.2：实现“总指挥”`DeepSearch` Orchestrator**
+        - **作用**: 作为整个多智能体流程的入口和协调者，负责实例化和驱动Agent团队。
+        - **操作**: 创建 `Uncocoon/uncocoon/agents/orchestrator.py`，集成 `Deep Search MCP` 的核心调度逻辑。
+        - **文件**：`Uncocoon/uncocoon/agents/orchestrator.py`
+      - **任务 3.3：集成到`Uncocoon`后台服务API**
+        - **作用**: 提供一个API接口，允许前端或其他服务触发深度分析报告的生成。
+        - **操作**: 修改 `Uncocoon/uncocoon/api/core.py` 的 `generate_report_for_topic` 方法，使其调用新的 `DeepSearch` Orchestrator。
+        - **文件**：`Uncocoon/uncocoon/api/core.py`, `Uncocoon/uncocoon/reporting.py` (其 `generate_topic_report` 方法将被替换或移除)
+
+    - **第四阶段：优化与测试**
+      - **作用**: 确保Agent的性能、质量和稳定性。
+      - **任务 4.1：Prompt优化**
+        - **作用**: 提升Agent的智能表现和报告质量。
+      - **任务 4.2：错误处理与日志**
+        - **作用**: 增强系统的健壮性和可维护性。
+      - **任务 4.3：单元测试与集成测试**
+        - **作用**: 验证各组件功能正确性及端到端流程的完整性。
 
 ---
 
