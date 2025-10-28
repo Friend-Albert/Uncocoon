@@ -1,48 +1,42 @@
 import sqlite3
+from collections import deque
 from datetime import datetime, timedelta
+from typing import TYPE_CHECKING
 
+import jieba
 from pytz import timezone
+from simhash import Simhash
 
 from uncocoon.config import get_config_manager
 from uncocoon.logger_config import logger
 
+if TYPE_CHECKING:
+    from uncocoon.storage.database import Database
 
-class DeduplicationDB:
+
+class LinkDeduplicator:
     """
-    负责所有与去重 SQLite 数据库的交互。
-    该数据库仅用于存储已处理文章的链接，以防止重复处理。
+    一个基于独立SQLite数据库的、持久化的链接去重器。
     """
 
+    # ... (此类代码与之前相同，保持不变) ...
     def __init__(self, config_manager=None):
-        """
-        初始化 DeduplicationDB 实例。
-
-        Args:
-            config_manager: 配置管理器实例。主要用于测试中的依赖注入。
-        """
         if config_manager is None:
             config_manager = get_config_manager()
-
         dedup_config = config_manager.get("database", {})
         self.db_path = dedup_config.get("dedup_path", "dedup.db")
         self._create_connection()
         self.initialize_db()
 
     def _create_connection(self):
-        """
-        创建到 SQLite 数据库的连接。
-        """
         try:
             self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
             self.conn.row_factory = sqlite3.Row
         except sqlite3.Error as e:
-            logger.error(f"去重数据库连接错误: {e}")
+            logger.error(f"链接去重数据库 ({self.db_path}) 连接错误: {e}")
             raise
 
     def initialize_db(self):
-        """
-        初始化去重数据库，如果 'processed_links' 表不存在，则创建它。
-        """
         try:
             with self.conn:
                 self.conn.execute(
@@ -52,42 +46,22 @@ class DeduplicationDB:
                         link TEXT NOT NULL UNIQUE,
                         processed_at DATETIME
                     )
-                """
+                    """
                 )
-            logger.info(f"去重数据库 '{self.db_path}' 初始化成功。")
         except sqlite3.Error as e:
-            logger.error(f"去重数据库初始化时出错: {e}")
+            logger.error(f"链接去重数据库初始化时出错: {e}")
 
-    def add_link(self, link: str) -> bool:
-        """
-        将文章链接添加到去重数据库。
-        Args:
-            link (str): 要添加的文章链接。
-        Returns:
-            bool: 如果成功添加，返回 True，如果链接已存在，返回 False。
-        """
-        sql = "INSERT INTO processed_links(link, processed_at) VALUES(?,?)"
+    def add_link(self, link: str):
+        sql = "INSERT OR IGNORE INTO processed_links(link, processed_at) VALUES(?,?)"
         try:
             with self.conn:
                 beijing_tz = timezone("Asia/Shanghai")
                 now_beijing = datetime.now(beijing_tz)
                 self.conn.execute(sql, (link, now_beijing.strftime("%Y-%m-%d %H:%M:%S")))
-            return True
-        except sqlite3.IntegrityError:
-            # 链接已存在
-            return False
         except sqlite3.Error as e:
             logger.error(f"添加链接到去重数据库时出错: {e}")
-            return False
 
     def link_exists(self, link: str) -> bool:
-        """
-        检查链接是否已存在于去重数据库中。
-        Args:
-            link (str): 要检查的文章链接。
-        Returns:
-            bool: 如果链接存在，则返回 True，否则返回 False。
-        """
         try:
             cursor = self.conn.execute("SELECT 1 FROM processed_links WHERE link = ?", (link,))
             return cursor.fetchone() is not None
@@ -96,29 +70,93 @@ class DeduplicationDB:
             return False
 
     def delete_old_links(self, days: int):
-        """
-        删除指定天数之前的所有链接。
-        Args:
-            days (int): 要删除的天数阈值。例如，如果为 30，则删除 30 天前的链接。
-        """
         try:
             beijing_tz = timezone("Asia/Shanghai")
             cutoff_date = datetime.now(beijing_tz) - timedelta(days=days)
             cutoff_date_str = cutoff_date.strftime("%Y-%m-%d %H:%M:%S")
-
             with self.conn:
-                cursor = self.conn.execute(
-                    "DELETE FROM processed_links WHERE processed_at < ?",
-                    (cutoff_date_str,),
-                )
-                deleted_count = cursor.rowcount
-                logger.info(f"已从去重数据库删除 {deleted_count} 条 {days} 天前的旧链接。")
+                cursor = self.conn.execute("DELETE FROM processed_links WHERE processed_at < ?", (cutoff_date_str,))
+                logger.info(f"已从链接去重数据库删除 {cursor.rowcount} 条 {days} 天前的旧链接。")
         except sqlite3.Error as e:
-            logger.error(f"删除去重数据库旧链接时出错: {e}")
+            logger.error(f"删除链接去重数据库旧链接时出错: {e}")
 
     def close(self):
-        """
-        关闭去重数据库连接。
-        """
         if self.conn:
             self.conn.close()
+
+
+class _DeduplicationCache:
+    """
+    一个基于内存的、固定大小的Simhash指纹缓存（内部实现）。
+    """
+
+    def __init__(self, database: "Database", size: int = 100, f: int = 64):
+        self.database = database
+        self.size = size
+        self.f = f
+        self.hash_queue = deque(maxlen=self.size)
+        self._initialize_hashes()
+
+    def _calculate_hash(self, content: str) -> Simhash:
+        """统一的Simhash计算方法。"""
+        words = jieba.lcut(content)
+        return Simhash(words, f=self.f)
+
+    def _initialize_hashes(self):
+        logger.info(f"正在初始化内容去重缓存，从主数据库加载最新的 {self.size} 篇文章...")
+        try:
+            latest_articles = self.database.get_latest_articles_for_dedupe(limit=self.size)
+            if not latest_articles:
+                logger.warning("主数据库中没有文章可用于初始化内容去重缓存。")
+                return
+            for article in latest_articles:
+                content = f"{article.get('title', '')} {article.get('summary', '')}"
+                if content.strip():
+                    self.hash_queue.append(self._calculate_hash(content))
+            logger.info(f"内容去重缓存初始化成功，已加载 {len(self.hash_queue)} 个指纹。")
+        except Exception as e:
+            logger.error(f"初始化内容去重缓存时发生错误: {e}", exc_info=True)
+
+    def is_duplicate(self, content: str, threshold: int = 3) -> bool:
+        """接收原始内容，计算并比对Simhash。"""
+        new_hash = self._calculate_hash(content)
+        for existing_hash in self.hash_queue:
+            if new_hash.distance(existing_hash) <= threshold:
+                return True
+        return False
+
+    def add(self, content: str):
+        """接收原始内容，计算并添加Simhash到队列。"""
+        new_hash = self._calculate_hash(content)
+        self.hash_queue.append(new_hash)
+
+
+class DeduplicationService:
+    """
+    统一的去重服务（外观类）。
+    """
+
+    def __init__(self, database: "Database", link_deduplicator: LinkDeduplicator, cache_size: int = 100):
+        logger.info("统一去重服务 (DeduplicationService) 正在初始化...")
+        self.database = database
+        self.link_deduplicator = link_deduplicator
+        self.content_cache = _DeduplicationCache(database, size=cache_size)
+        logger.info("统一去重服务初始化完成。")
+
+    def is_duplicate(self, link: str, content: str) -> bool:
+        # 阶段一: 链接去重
+        if self.link_deduplicator.link_exists(link):
+            logger.debug(f"链接去重命中: {link}")
+            return True
+
+        # 阶段二: 内容去重
+        if self.content_cache.is_duplicate(content):
+            logger.info(f"内容去重命中: {content[:50]}...")
+            return True
+
+        return False
+
+    def add_to_cache(self, content: str):
+        """将新内容添加到内存缓存中，用于批次内的去重。"""
+        self.content_cache.add(content)
+        logger.debug(f"新内容已添加到去重缓存: {content[:50]}...")

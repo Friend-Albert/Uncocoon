@@ -640,6 +640,19 @@ class Database:
             logger.error(f"删除趋势 '{industry_name}' 时出错: {e}")
             return False
 
+    def get_latest_articles_for_dedupe(self, limit: int) -> List[Dict[str, Any]]:
+        """
+        获取最新的N篇文章的标题和摘要，用于去重缓存初始化。
+        """
+        sql = "SELECT title, summary FROM articles WHERE summary IS NOT NULL ORDER BY published_time DESC LIMIT ?"
+        try:
+            cursor = self.conn.execute(sql, (limit,))
+            articles = [dict(row) for row in cursor.fetchall()]
+            return articles
+        except sqlite3.Error as e:
+            logger.error(f"获取最新 {limit} 篇文章用于去重时出错: {e}")
+            return []
+
     def close(self):
         if self.conn:
             self.conn.close()

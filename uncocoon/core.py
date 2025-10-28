@@ -1,5 +1,3 @@
-# smartbrief/core.py
-
 import os
 import pickle
 from datetime import datetime
@@ -15,7 +13,7 @@ from uncocoon.services.data_fetcher import DataFetcher
 from uncocoon.services.notifier import Notifier
 from uncocoon.services.trend_analyzer import UNMATCHED_ENTITIES_PATH, TrendAnalyzer
 from uncocoon.storage.database import Database
-from uncocoon.storage.deduplication_db import DeduplicationDB
+from uncocoon.storage.deduplication_db import DeduplicationService, LinkDeduplicator
 from uncocoon.storage.vector_store import VectorStore
 
 # --- 孤儿实体聚类任务的常量 ---
@@ -51,8 +49,9 @@ class SmartBriefCore:
     def __init__(self):
         self.config_manager = get_config_manager()
         self.db = Database()
-        self.dedup_db = DeduplicationDB()
-        self.fetcher = DataFetcher(self.dedup_db)
+        self.link_deduplicator = LinkDeduplicator()
+        self.dedup_service = DeduplicationService(database=self.db, link_deduplicator=self.link_deduplicator)
+        self.fetcher = DataFetcher(self.dedup_service)
 
         # 在实例化 LLMProcessor 之前，从数据库加载初始统计信息
         initial_stats = self._get_initial_llm_stats()
@@ -113,12 +112,14 @@ class SmartBriefCore:
         processed_in_this_run = 0
         for article in new_articles:
             try:
+                # 在调用LLM前，将链接添加到持久化去重数据库
+                self.link_deduplicator.add_link(article["link"])
+
                 (
                     llm_result,
                     usage_data,
                     full_content,
                 ) = self.processor.process_single_article(article)
-                self.dedup_db.add_link(article["link"])
 
                 if usage_data:
                     self.db.save_usage_stats(
@@ -311,7 +312,7 @@ class SmartBriefCore:
         """从去重数据库中删除旧链接。"""
         retention_days = self.config_manager.get("deduplication_db", {}).get("retention_days", 7)
         logger.info(f"--- [任务开始] 删除 {retention_days} 天前的旧去重链接 ---")
-        self.dedup_db.delete_old_links(retention_days)
+        self.link_deduplicator.delete_old_links(retention_days)
         logger.info("--- [任务结束] ---")
 
     def apply_trend_decay_task(self):
