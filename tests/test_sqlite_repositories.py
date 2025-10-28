@@ -4,19 +4,18 @@
 数据转换、错误处理等功能。
 """
 
-import pytest
-import sqlite3
-import tempfile
 import os
+import tempfile
 from datetime import datetime, timedelta
-from typing import List
 
+import pytest
+
+from uncocoon.repositories.models import Article, Briefing, Importance
 from uncocoon.repositories.sqlite_repository import (
     SqliteArticleRepository,
-    SqliteTrendRepository,
     SqliteBriefingRepository,
+    SqliteTrendRepository,
 )
-from uncocoon.repositories.models import Article, Trend, Briefing, Importance
 from uncocoon.storage.database import Database
 
 
@@ -26,7 +25,7 @@ class TestSqliteArticleRepository:
     @pytest.fixture
     def temp_database(self):
         """创建临时数据库"""
-        with tempfile.NamedTemporaryFile(suffix='.db', delete=False) as tmp_file:
+        with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as tmp_file:
             db_path = tmp_file.name
 
         # 创建数据库实例
@@ -58,7 +57,7 @@ class TestSqliteArticleRepository:
             entities=["AI", "机器学习", "深度学习"],
             prompt_tokens=100,
             completion_tokens=50,
-            published_time=datetime.now()
+            published_time=datetime.now(),
         )
 
         article_id = article_repo.save_article(article)
@@ -74,11 +73,7 @@ class TestSqliteArticleRepository:
 
     def test_save_article_minimal_data(self, article_repo):
         """测试保存最小数据的文章"""
-        article = Article(
-            title="简单新闻",
-            link="https://example.com/news",
-            published_time=datetime.now()
-        )
+        article = Article(title="简单新闻", link="https://example.com/news", published_time=datetime.now())
 
         article_id = article_repo.save_article(article)
         assert article_id > 0
@@ -98,7 +93,7 @@ class TestSqliteArticleRepository:
                 title=f"测试文章{i}",
                 link=f"https://example.com/news{i}",
                 importance=Importance.HIGH if i < 2 else Importance.LOW,
-                published_time=datetime.now() - timedelta(hours=i)
+                published_time=datetime.now() - timedelta(hours=i),
             )
             for i in range(5)
         ]
@@ -131,17 +126,17 @@ class TestSqliteArticleRepository:
             title="高重要性新闻",
             link="https://example.com/high",
             importance=Importance.HIGH,
-            published_time=datetime.now()
+            published_time=datetime.now(),
         )
         low_importance_article = Article(
             title="低重要性新闻",
             link="https://example.com/low",
             importance=Importance.LOW,
-            published_time=datetime.now()
+            published_time=datetime.now(),
         )
 
         high_id = article_repo.save_article(high_importance_article)
-        low_id = article_repo.save_article(low_importance_article)
+        article_repo.save_article(low_importance_article)
 
         # 获取未发送报告的文章（只应该返回高重要性的）
         report_articles = article_repo.get_unsent_articles_for_report()
@@ -165,7 +160,7 @@ class TestSqliteArticleRepository:
                     title=f"{importance.value}重要性文章{i}",
                     link=f"https://example.com/{importance.value.lower()}{i}",
                     importance=importance,
-                    published_time=datetime.now() - timedelta(hours=i)
+                    published_time=datetime.now() - timedelta(hours=i),
                 )
                 article_repo.save_article(article)
 
@@ -187,16 +182,12 @@ class TestSqliteArticleRepository:
             base_time - timedelta(days=5),
             base_time - timedelta(days=3),
             base_time - timedelta(days=1),
-            base_time - timedelta(hours=12)  # 12小时前
+            base_time - timedelta(hours=12),  # 12小时前
         ]
 
         article_ids = []
         for i, time in enumerate(times):
-            article = Article(
-                title=f"文章{i}",
-                link=f"https://example.com/article{i}",
-                published_time=time
-            )
+            article = Article(title=f"文章{i}", link=f"https://example.com/article{i}", published_time=time)
             article_id = article_repo.save_article(article)
             article_ids.append(article_id)
 
@@ -214,14 +205,10 @@ class TestSqliteArticleRepository:
         # 创建不同时间的文章
         base_time = datetime.now()
         old_article = Article(
-            title="旧文章",
-            link="https://example.com/old",
-            published_time=base_time - timedelta(days=10)
+            title="旧文章", link="https://example.com/old", published_time=base_time - timedelta(days=10)
         )
         new_article = Article(
-            title="新文章",
-            link="https://example.com/new",
-            published_time=base_time - timedelta(days=1)
+            title="新文章", link="https://example.com/new", published_time=base_time - timedelta(days=1)
         )
 
         old_id = article_repo.save_article(old_article)
@@ -242,7 +229,7 @@ class TestSqliteArticleRepository:
             Article(
                 title=f"统计测试{i}",
                 link=f"https://example.com/stats{i}",
-                published_time=datetime.now() - timedelta(hours=i)
+                published_time=datetime.now() - timedelta(hours=i),
             )
             for i in range(5)
         ]
@@ -264,11 +251,7 @@ class TestSqliteArticleRepository:
 
     def test_mark_article_as_sent_invalid_type(self, article_repo):
         """测试标记文章已发送时的无效类型"""
-        article = Article(
-            title="测试",
-            link="https://example.com/test",
-            published_time=datetime.now()
-        )
+        article = Article(title="测试", link="https://example.com/test", published_time=datetime.now())
         article_id = article_repo.save_article(article)
 
         # 使用无效的发送类型
@@ -282,7 +265,7 @@ class TestSqliteTrendRepository:
     @pytest.fixture
     def temp_database(self):
         """创建临时数据库"""
-        with tempfile.NamedTemporaryFile(suffix='.db', delete=False) as tmp_file:
+        with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as tmp_file:
             db_path = tmp_file.name
 
         db = Database()
@@ -330,12 +313,7 @@ class TestSqliteTrendRepository:
     def test_get_all_trends_sorted(self, trend_repo):
         """测试获取排序后的趋势"""
         # 创建多个趋势
-        trend_data = [
-            ("机器学习", 90.0),
-            ("物联网", 75.0),
-            ("云计算", 85.0),
-            ("大数据", 80.0)
-        ]
+        trend_data = [("机器学习", 90.0), ("物联网", 75.0), ("云计算", 85.0), ("大数据", 80.0)]
 
         for name, score in trend_data:
             trend_repo.save_trend(name, score)
@@ -368,12 +346,7 @@ class TestSqliteTrendRepository:
     def test_get_coldest_trends(self, trend_repo):
         """测试获取最冷趋势"""
         # 创建不同分数的趋势
-        trend_data = [
-            ("热门趋势", 95.0),
-            ("冷门趋势1", 30.0),
-            ("冷门趋势2", 25.0),
-            ("中等趋势", 60.0)
-        ]
+        trend_data = [("热门趋势", 95.0), ("冷门趋势1", 30.0), ("冷门趋势2", 25.0), ("中等趋势", 60.0)]
 
         for name, score in trend_data:
             trend_repo.save_trend(name, score)
@@ -410,7 +383,7 @@ class TestSqliteBriefingRepository:
     @pytest.fixture
     def temp_database(self):
         """创建临时数据库"""
-        with tempfile.NamedTemporaryFile(suffix='.db', delete=False) as tmp_file:
+        with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as tmp_file:
             db_path = tmp_file.name
 
         db = Database()
@@ -436,7 +409,7 @@ class TestSqliteBriefingRepository:
             title="AI发展趋势",
             topic="人工智能",
             importance_score=85.0,
-            article_count=10
+            article_count=10,
         )
 
         briefing_id = briefing_repo.save_briefing(briefing)
@@ -452,11 +425,7 @@ class TestSqliteBriefingRepository:
 
     def test_get_briefing_by_id(self, briefing_repo):
         """测试根据ID获取简报"""
-        briefing = Briefing(
-            content="区块链技术应用报告...",
-            title="区块链应用",
-            topic="区块链"
-        )
+        briefing = Briefing(content="区块链技术应用报告...", title="区块链应用", topic="区块链")
 
         briefing_id = briefing_repo.save_briefing(briefing)
 
@@ -471,11 +440,7 @@ class TestSqliteBriefingRepository:
         """测试根据主题获取简报"""
         # 创建同一主题的多篇简报
         for i in range(3):
-            briefing = Briefing(
-                content=f"云计算报告内容 {i}...",
-                title=f"云计算分析 {i}",
-                topic="云计算"
-            )
+            briefing = Briefing(content=f"云计算报告内容 {i}...", title=f"云计算分析 {i}", topic="云计算")
             briefing_repo.save_briefing(briefing)
 
         # 获取该主题的最新简报
@@ -492,16 +457,12 @@ class TestSqliteBriefingRepository:
             base_time - timedelta(days=5),
             base_time - timedelta(days=3),
             base_time - timedelta(days=1),
-            base_time - timedelta(hours=12)  # 12小时前
+            base_time - timedelta(hours=12),  # 12小时前
         ]
 
         briefing_ids = []
         for i, time in enumerate(times):
-            briefing = Briefing(
-                content=f"报告内容 {i}...",
-                title=f"报告 {i}",
-                generation_date=time
-            )
+            briefing = Briefing(content=f"报告内容 {i}...", title=f"报告 {i}", generation_date=time)
             briefing_id = briefing_repo.save_briefing(briefing)
             briefing_ids.append(briefing_id)
 
@@ -518,14 +479,10 @@ class TestSqliteBriefingRepository:
         """测试删除过期简报"""
         # 创建简报（使用当前时间作为创建时间）
         old_briefing = Briefing(
-            content="过期报告内容...",
-            title="过期报告",
-            generation_date=datetime.now() - timedelta(days=10)
+            content="过期报告内容...", title="过期报告", generation_date=datetime.now() - timedelta(days=10)
         )
         new_briefing = Briefing(
-            content="新报告内容...",
-            title="新报告",
-            generation_date=datetime.now() - timedelta(days=1)
+            content="新报告内容...", title="新报告", generation_date=datetime.now() - timedelta(days=1)
         )
 
         old_id = briefing_repo.save_briefing(old_briefing)

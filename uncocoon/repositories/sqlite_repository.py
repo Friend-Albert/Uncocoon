@@ -6,12 +6,11 @@
 
 import json
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 
-from uncocoon.logger_config import logger
 from uncocoon.repositories.base_repository import BaseRepository
 from uncocoon.repositories.interfaces import ArticleRepository, BriefingRepository, TrendRepository
-from uncocoon.repositories.models import Article, Briefing, Trend, Importance
+from uncocoon.repositories.models import Article, Briefing, Importance, Trend
 
 
 class SqliteArticleRepository(BaseRepository, ArticleRepository):
@@ -211,7 +210,9 @@ class SqliteArticleRepository(BaseRepository, ArticleRepository):
                 articles.append(Article.from_dict(article_data))
             return articles
         except Exception as e:
-            self._handle_database_error("get_articles_by_importance", e, {"importance": importance.value, "limit": limit})
+            self._handle_database_error(
+                "get_articles_by_importance", e, {"importance": importance.value, "limit": limit}
+            )
 
     def get_articles_by_date_range(self, start_date: datetime, end_date: datetime) -> List[Article]:
         """根据日期范围获取文章"""
@@ -244,7 +245,9 @@ class SqliteArticleRepository(BaseRepository, ArticleRepository):
                 articles.append(Article.from_dict(article_data))
             return articles
         except Exception as e:
-            self._handle_database_error("get_articles_by_date_range", e, {"start_date": start_date, "end_date": end_date})
+            self._handle_database_error(
+                "get_articles_by_date_range", e, {"start_date": start_date, "end_date": end_date}
+            )
 
     def delete_old_articles(self, days: int) -> int:
         """删除指定天数之前的旧文章"""
@@ -266,10 +269,7 @@ class SqliteArticleRepository(BaseRepository, ArticleRepository):
             stats["total_articles"] = self._count_records("articles")
 
             # 统计已发送数
-            stats["sent_articles"] = self._count_records(
-                "articles",
-                "is_sent_in_briefing = 1 OR is_sent_as_alert = 1"
-            )
+            stats["sent_articles"] = self._count_records("articles", "is_sent_in_briefing = 1 OR is_sent_as_alert = 1")
 
             # 计算未发送数
             stats["unsent_articles"] = stats["total_articles"] - stats["sent_articles"]
@@ -318,7 +318,7 @@ class SqliteTrendRepository(BaseRepository, TrendRepository):
                 trend_data = {
                     "name": row["industry_name"],
                     "score": round(row["score"], 2),
-                    "last_updated": row["last_updated"]
+                    "last_updated": row["last_updated"],
                 }
                 trends.append(Trend.from_dict(trend_data))
             return trends
@@ -379,8 +379,8 @@ class SqliteBriefingRepository(BaseRepository, BriefingRepository):
                     briefing.topic or briefing.title,  # 保存到topic字段
                     briefing.content,
                     json.dumps([]),  # TODO: 需要从业务层传递source_article_ids
-                    created_at
-                )
+                    created_at,
+                ),
             )
             return cursor.lastrowid or 0
         except Exception as e:
@@ -499,4 +499,6 @@ class SqliteBriefingRepository(BaseRepository, BriefingRepository):
                 briefings.append(Briefing.from_dict(briefing_data))
             return briefings
         except Exception as e:
-            self._handle_database_error("get_briefings_by_date_range", e, {"start_date": start_date, "end_date": end_date})
+            self._handle_database_error(
+                "get_briefings_by_date_range", e, {"start_date": start_date, "end_date": end_date}
+            )

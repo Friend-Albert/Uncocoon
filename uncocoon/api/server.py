@@ -178,7 +178,17 @@ async def get_current_trends(
     """
     获取当前热门行业趋势。
     """
-    trends = core_agent.db.get_trend_scores(sort_by=sort_by, limit=limit)
+    # 使用趋势仓储获取趋势数据
+    trends_list = core_agent.trend_repo.get_all_trends(sort_by=sort_by, limit=limit)
+    # 转换为API期望的格式
+    trends = [
+        {
+            "name": trend.name,
+            "score": trend.score,
+            "last_updated": trend.last_updated.isoformat() if trend.last_updated else None,
+        }
+        for trend in trends_list
+    ]
     return trends
 
 

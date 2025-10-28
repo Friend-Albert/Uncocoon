@@ -372,52 +372,6 @@ class Database:
         except sqlite3.Error as e:
             logger.error(f"保存 token 使用情况时出错: {e}")
 
-    def get_unsent_articles_for_briefing(self) -> List[Dict[str, Any]]:
-        try:
-            cursor = self.conn.execute(
-                "SELECT * FROM articles WHERE is_sent_in_briefing = 0 ORDER BY importance, published_time DESC"
-            )
-            articles = []
-            for row in cursor.fetchall():
-                article = dict(row)
-                if article.get("entities"):
-                    try:
-                        article["entities"] = json.loads(article["entities"])
-                    except json.JSONDecodeError:
-                        logger.warning(f"解码文章 ID {article['id']} 的实体时出错: {article['entities']}")
-                        article["entities"] = []
-                else:
-                    article["entities"] = []
-                articles.append(article)
-            return articles
-        except sqlite3.Error as e:
-            logger.error(f"获取未发送文章时出错: {e}")
-            return []
-
-    def get_top_important_unsent_articles(self) -> List[Dict[str, Any]]:
-        try:
-            cursor = self.conn.execute(
-                """
-                SELECT title, summary, link
-                FROM articles
-                WHERE is_sent_in_briefing = 0 AND is_sent_as_alert = 0
-                ORDER BY
-                    CASE importance
-                        WHEN '高' THEN 1
-                        WHEN '中' THEN 2
-                        WHEN '低' THEN 3
-                        ELSE 4
-                    END,
-                    published_time DESC
-                LIMIT 5
-            """
-            )
-            articles = [dict(row) for row in cursor.fetchall()]
-            return articles
-        except sqlite3.Error as e:
-            logger.error(f"获取 top 5 重要未发送文章时出错: {e}")
-            return []
-
     def get_latest_high_importance_articles(self, n: int = 10) -> List[Dict[str, Any]]:
         """
         返回最近n条重要性为高的新闻的标题、发布时间、链接和摘要。
@@ -442,17 +396,6 @@ class Database:
         except sqlite3.Error as e:
             logger.error(f"获取最近 {n} 条重要性为高的文章时出错: {e}")
             return []
-
-    def mark_article_as_sent(self, article_id: int, sent_type: str):
-        if sent_type not in ["briefing", "alert"]:
-            raise ValueError("sent_type 必须是 'briefing' 或 'alert'")
-        field_to_update = "is_sent_in_briefing" if sent_type == "briefing" else "is_sent_as_alert"
-        sql = f"UPDATE articles SET {field_to_update} = 1 WHERE id = ?"
-        try:
-            with self.conn:
-                self.conn.execute(sql, (article_id,))
-        except sqlite3.Error as e:
-            logger.error(f"标记文章为已发送时出错: {e}")
 
     def get_article_stats(self) -> Dict[str, int]:
         stats = {"total_articles": 0, "sent_articles": 0, "unsent_articles": 0}
@@ -530,117 +473,6 @@ class Database:
             logger.info(f"成功删除 {cursor.rowcount} 份 {days} 天前的过期报告。")
         except sqlite3.Error as e:
             logger.error(f"删除过期报告时发生数据库错误: {e}")
-
-    def increment_trend_score(self, industry_name: str, score_increment: float):
-        """
-        增加一个行业的趋势分数。如果行业不存在，则创建它。
-        使用 UPSERT (INSERT ON CONFLICT) 语法保证原子性和线程安全。
-
-        Args:
-            industry_name (str): 行业名称。
-            score_increment (float): 本次要增加的分数。
-        """
-        sql = """ INSERT INTO trend_scores (industry_name, score, last_updated)
-                  VALUES (?, ?, ?)
-                  ON CONFLICT(industry_name)
-                  DO UPDATE SET
-                      score = score + excluded.score,
-                      last_updated = excluded.last_updated; """
-        try:
-            with self.conn:
-                beijing_tz = timezone("Asia/Shanghai")
-                now_beijing = datetime.now(beijing_tz)
-                self.conn.execute(sql, (industry_name, score_increment, now_beijing))
-        except sqlite3.Error as e:
-            logger.error(f"更新行业趋势分数 '{industry_name}' 时出错: {e}")
-
-    def apply_time_decay(self, decay_factor: float):
-        """
-        对所有行业的趋势分数应用时间衰减。
-
-        Args:
-            decay_factor (float): 衰减因子，例如 0.95。
-        """
-        sql = "UPDATE trend_scores SET score = score * ?"
-        try:
-            with self.conn:
-                cursor = self.conn.execute(sql, (decay_factor,))
-                logger.info(f"已对 {cursor.rowcount} 个行业应用时间衰减 (因子: {decay_factor})。")
-        except sqlite3.Error as e:
-            logger.error(f"应用时间衰减时出错: {e}")
-
-    def get_trend_scores(self, sort_by: str = "score", limit: int = 20) -> List[Dict[str, Any]]:
-        """
-        获取排序后的行业趋势分数。
-
-        Args:
-            sort_by (str): 排序字段，'score' 或 'last_updated'。
-            limit (int): 返回的条目数量。
-
-        Returns:
-            List[Dict[str, Any]]: 排序后的行业趋势分数列表。
-        """
-        if sort_by not in ["score", "last_updated"]:
-            sort_by = "score"  # 默认为 score
-
-        sql = f"SELECT industry_name, score, last_updated FROM trend_scores ORDER BY {sort_by} DESC LIMIT ?"
-        try:
-            cursor = self.conn.execute(sql, (limit,))
-            trends = []
-            for row in cursor.fetchall():
-                trend = dict(row)
-                trend["score"] = round(trend["score"], 2)
-                trends.append(trend)
-            return trends
-        except sqlite3.Error as e:
-            logger.error(f"获取行业趋势分数时出错: {e}")
-            return []
-
-    def get_coldest_trends(self, limit: int) -> List[str]:
-        """
-        获取分数最低的趋势（“最冷”的趋势）。
-
-        Args:
-            limit (int): 要获取的趋势数量。
-
-        Returns:
-            List[str]: 分数最低的趋势名称列表。
-        """
-        sql = "SELECT industry_name FROM trend_scores ORDER BY score ASC LIMIT ?"
-        try:
-            cursor = self.conn.execute(sql, (limit,))
-            # fetchall() 返回的是元组列表，例如 [('AI',), ('VR',)]
-            # 我们需要提取每个元组的第一个元素
-            coldest_trends = [row[0] for row in cursor.fetchall()]
-            return coldest_trends
-        except sqlite3.Error as e:
-            logger.error(f"获取最冷趋势时出错: {e}")
-            return []
-
-    def delete_trend(self, industry_name: str) -> bool:
-        """
-        根据名称删除一个趋势。
-
-        Args:
-            industry_name (str): 要删除的行业名称。
-
-        Returns:
-            bool: 如果成功删除则返回 True，否则返回 False。
-        """
-        sql = "DELETE FROM trend_scores WHERE industry_name = ?"
-        try:
-            with self.conn:
-                cursor = self.conn.execute(sql, (industry_name,))
-                # rowcount 会告诉我们有多少行被删除了
-                if cursor.rowcount > 0:
-                    logger.info(f"已成功从数据库中删除趋势: {industry_name}")
-                    return True
-                else:
-                    logger.warning(f"尝试删除趋势 '{industry_name}'，但数据库中未找到。")
-                    return False
-        except sqlite3.Error as e:
-            logger.error(f"删除趋势 '{industry_name}' 时出错: {e}")
-            return False
 
     def get_latest_articles_for_dedupe(self, limit: int) -> List[Dict[str, Any]]:
         """
