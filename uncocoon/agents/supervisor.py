@@ -213,11 +213,6 @@ class Supervisor(Agent):
 
         planning = Planning(root_task=root_task, items=plan_items)
 
-        logger.info(f"已创建包含 {len(plan_items)} 个步骤的高层级计划。")
-        logger.info("--- 初始计划已生成 ---")
-        logger.info(planning.to_markdown_str())
-        logger.info("--------------------")
-
         return planning
 
     async def _update_planning(

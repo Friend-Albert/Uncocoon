@@ -22,8 +22,8 @@ MAX_ORPHAN_ENTITIES = 5000
 
 # 定义文件路径
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-EMBEDDINGS_PATH = os.path.join(BASE_DIR, "..", "data", "industry_embeddings.pkl")
-UNMATCHED_ENTITIES_PATH = os.path.join(BASE_DIR, "..", "data", "unmatched_entities.pkl")
+EMBEDDINGS_PATH = os.path.join(BASE_DIR, "../..", "data", "industry_embeddings.pkl")
+UNMATCHED_ENTITIES_PATH = os.path.join(BASE_DIR, "../..", "data", "unmatched_entities.pkl")
 
 
 class TrendAnalyzer:

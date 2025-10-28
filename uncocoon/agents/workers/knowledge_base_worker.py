@@ -29,7 +29,7 @@ class KnowledgeBaseWorker(Worker):
     retriever: HybridRetriever = Field(exclude=True)
 
     async def astream(
-        self, global_state: GlobalState, task_id: str, core_news=10, summary_news=40, **kwargs
+        self, global_state: GlobalState, task_id: str, core_news=10, summary_news=50, **kwargs
     ) -> AsyncIterable[BaseEvent]:
         """
         执行检索、排序、分级和数据清理的核心方法。
@@ -46,7 +46,6 @@ class KnowledgeBaseWorker(Worker):
         # 1. 扩大检索范围
         try:
             retrieved_articles = self.retriever.search(query, k=100, rerank_k=50)
-            logger.info(retrieved_articles[0])
         except Exception as e:
             logger.error(f"知识库专家在执行检索时出错: {e}", exc_info=True)
             retrieved_articles = []

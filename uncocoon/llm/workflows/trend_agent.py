@@ -1,9 +1,9 @@
-# /Users/carpediem/project/Uncocoon/uncocoon/llm_services/trend_agent.py
+# /Users/carpediem/project/Uncocoon/uncocoon/llm/trend_agent.py
 import json
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
-from uncocoon.llm_services.core_llm_client import CoreLLMClient
+from uncocoon.llm.client import CoreLLMClient
 from uncocoon.logger_config import logger
 
 
@@ -28,7 +28,7 @@ class TrendAgent:
 
     def _load_prompt(self, file_name: str) -> str:
         """从 prompts 目录加载提示。"""
-        prompts_dir = os.path.join(os.path.dirname(__file__), "..", "prompts")
+        prompts_dir = os.path.join(os.path.dirname(__file__), "../..", "prompts")
         prompt_path = os.path.join(prompts_dir, file_name)
         try:
             with open(prompt_path, "r", encoding="utf-8") as f:

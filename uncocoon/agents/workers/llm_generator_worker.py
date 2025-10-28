@@ -40,8 +40,6 @@ class LLMGeneratorWorker(Worker):
             logger.error(f"在规划中未找到任务ID: {task_id}")
             return
 
-        logger.info(f"LLM生成专家接收到任务: '{task.description}'")
-
         # 1. 从“黑板”获取上下文
         shared_context = global_state.custom_state.shared_context
         documents = shared_context.get("documents", [])
@@ -76,6 +74,7 @@ class LLMGeneratorWorker(Worker):
             {"role": "system", "content": self.system_prompt},
             {"role": "user", "content": user_prompt},
         ]
+        logger.info(f"LLM生成专家接收到任务: '{task.description}, 上下文长度为{len(user_prompt)}'")
 
         # 3. 调用 LLM 并产出结果
         try:

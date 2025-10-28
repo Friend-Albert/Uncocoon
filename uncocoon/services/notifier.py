@@ -47,7 +47,7 @@ class Notifier:
 
         header = {
             "template": "blue",
-            "title": {"content": f"🚀 科技财经简报 - {today_str}", "tag": "plain_text"},
+            "title": {"content": f"🚀 时事简报 - {today_str}", "tag": "plain_text"},
         }
 
         review_element = {
@@ -163,13 +163,13 @@ class Notifier:
             "config": {"wide_screen_mode": True},
             "header": {
                 "template": "red",  # 高重要性用红色
-                "title": {"content": f"🚨 高重要性新闻: {title}", "tag": "plain_text"},
+                "title": {"content": f"🚨 Breaking: {title}", "tag": "plain_text"},
             },
             "elements": [
                 {
                     "tag": "div",
                     "text": {
-                        "content": f"**摘要**: {summary}\n**重要性**: {importance}",
+                        "content": f"**摘要**: {summary}\n**消息源**: [{link}]({link})",
                         "tag": "lark_md",
                     },
                 },

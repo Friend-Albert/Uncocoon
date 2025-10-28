@@ -19,7 +19,6 @@ class LinkDeduplicator:
     一个基于独立SQLite数据库的、持久化的链接去重器。
     """
 
-    # ... (此类代码与之前相同，保持不变) ...
     def __init__(self, config_manager=None):
         if config_manager is None:
             config_manager = get_config_manager()
@@ -51,23 +50,30 @@ class LinkDeduplicator:
         except sqlite3.Error as e:
             logger.error(f"链接去重数据库初始化时出错: {e}")
 
-    def add_link(self, link: str):
+    def add_link_if_not_exists(self, link: str) -> bool:
+        """
+        尝试将链接添加到数据库。如果链接已存在，则不添加。
+
+        Args:
+            link: 要添加的文章链接。
+
+        Returns:
+            bool: 如果链接是新的并成功添加，返回 True；如果链接已存在，返回 False。
+        """
         sql = "INSERT OR IGNORE INTO processed_links(link, processed_at) VALUES(?,?)"
         try:
             with self.conn:
                 beijing_tz = timezone("Asia/Shanghai")
                 now_beijing = datetime.now(beijing_tz)
-                self.conn.execute(sql, (link, now_beijing.strftime("%Y-%m-%d %H:%M:%S")))
+                cursor = self.conn.execute(sql, (link, now_beijing.strftime("%Y-%m-%d %H:%M:%S")))
+                if cursor.rowcount > 0:
+                    logger.debug(f"新链接已添加到持久化去重数据库: {link}")
+                    return True  # 插入了新行
+                else:
+                    return False  # 链接已存在
         except sqlite3.Error as e:
-            logger.error(f"添加链接到去重数据库时出错: {e}")
-
-    def link_exists(self, link: str) -> bool:
-        try:
-            cursor = self.conn.execute("SELECT 1 FROM processed_links WHERE link = ?", (link,))
-            return cursor.fetchone() is not None
-        except sqlite3.Error as e:
-            logger.error(f"检查链接是否存在于去重数据库时出错: {e}")
-            return False
+            logger.error(f"添加或检查链接到去重数据库时出错: {e}")
+            return False  # 出错时，保守地认为链接已存在，避免重复处理
 
     def delete_old_links(self, days: int):
         try:
@@ -144,14 +150,15 @@ class DeduplicationService:
         logger.info("统一去重服务初始化完成。")
 
     def is_duplicate(self, link: str, content: str) -> bool:
-        # 阶段一: 链接去重
-        if self.link_deduplicator.link_exists(link):
+        # 阶段一: 链接去重 (原子性的检查并添加)
+        # 如果add_link_if_not_exists返回False，说明链接已存在，因此是重复的。
+        if not self.link_deduplicator.add_link_if_not_exists(link):
             logger.debug(f"链接去重命中: {link}")
             return True
 
         # 阶段二: 内容去重
         if self.content_cache.is_duplicate(content):
-            logger.info(f"内容去重命中: {content[:50]}...")
+            logger.debug(f"内容去重命中: {content[:50]}...")
             return True
 
         return False

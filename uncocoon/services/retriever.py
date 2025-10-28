@@ -91,11 +91,8 @@ class HybridRetriever:
             json.dumps(vector_search_output, ensure_ascii=False, default=str),
         )
 
-        # 从向量检索返回的字典列表中，安全地提取出 article_id
-        vector_article_ids = []
-        for result in vector_search_output:
-            if article_id := result.get("article_id"):
-                vector_article_ids.append(article_id)
+        # `vector_search_output` 已经是 `List[int]` 类型的文章ID列表，直接使用即可。
+        vector_article_ids = vector_search_output
         vector_results = [
             self.documents_map[article_id] for article_id in vector_article_ids if article_id in self.documents_map
         ]
