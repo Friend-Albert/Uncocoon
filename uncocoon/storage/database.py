@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from pytz import timezone
 
 from uncocoon.config import get_config_manager
+from uncocoon.exceptions import ConnectionError
 
 # 导入共享的 logger
 from uncocoon.logger_config import logger
@@ -80,8 +81,9 @@ class Database:
             self.conn.execute("PRAGMA foreign_keys = ON")
             self.conn.row_factory = sqlite3.Row
         except sqlite3.Error as e:
-            logger.error(f"数据库连接错误: {e}")
-            raise
+            db_error = ConnectionError(f"数据库连接失败: {e}", database_path=self.db_path, original_error=e)
+            logger.error(db_error.get_detailed_message())
+            raise db_error
 
     def initialize_db(self):
         """

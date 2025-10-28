@@ -6,7 +6,12 @@ import numpy as np
 from sklearn.cluster import DBSCAN
 
 from uncocoon.config import get_config_manager
-from uncocoon.exceptions import LLMConnectionError
+from uncocoon.exceptions import (
+    ArticleProcessingError,
+    DatabaseError,
+    LLMConnectionError,
+    TrendAnalysisError,
+)
 from uncocoon.llm.processor import LLMProcessor
 from uncocoon.logger_config import logger
 from uncocoon.services.data_fetcher import DataFetcher
@@ -90,8 +95,15 @@ class SmartBriefCore:
 
             logger.info(f"初始统计数据: {initial_stats}")
 
+        except DatabaseError as e:
+            logger.error(f"数据库操作失败，无法加载初始统计数据: {e.get_detailed_message()}")
+            # 在出错的情况下，返回一个空的统计对象，以确保系统可以启动
+            return {
+                "total_usage": {"prompt_tokens": 0, "completion_tokens": 0},
+                "article_stats": {"ignore": 0, "low": 0, "medium": 0, "high": 0},
+            }
         except Exception as e:
-            logger.error(f"从数据库加载初始统计数据时出错: {e}", exc_info=True)
+            logger.error(f"加载初始统计数据时发生未知错误: {e}", exc_info=True)
             # 在出错的情况下，返回一个空的统计对象，以确保系统可以启动
             return {
                 "total_usage": {"prompt_tokens": 0, "completion_tokens": 0},
@@ -112,9 +124,6 @@ class SmartBriefCore:
         processed_in_this_run = 0
         for article in new_articles:
             try:
-                # 在调用LLM前，将链接添加到持久化去重数据库
-                self.link_deduplicator.add_link(article["link"])
-
                 (
                     llm_result,
                     usage_data,
@@ -157,15 +166,16 @@ class SmartBriefCore:
                         logger.info(
                             f"已处理文章: {article['title']}-"
                             f"{llm_result.get('importance')}-"
-                            f"{total_tokens} tokens-DB_ID{article_id}"
+                            f"{total_tokens} tokens"
                         )
                     else:
-                        logger.warning(
-                            f"文章保存失败: {article['title']}-{llm_result.get('importance')}-{total_tokens} tokens"
-                        )
+                        logger.warning(f"文章保存失败: {article['title']}-{llm_result.get('importance')}")
 
             except LLMConnectionError as e:
-                logger.error(f"LLM连接错误，跳过文章: {article['title']} - {e}")
+                logger.error(f"LLM连接错误，跳过文章: {article['title']} - {e.get_detailed_message()}")
+                continue
+            except ArticleProcessingError as e:
+                logger.error(f"文章处理失败，跳过文章: {e.get_detailed_message()}")
                 continue
             except Exception as e:
                 logger.error(
@@ -229,7 +239,7 @@ class SmartBriefCore:
                 "usage_data": usage_data,
                 "estimated_cost": briefing_cost,
                 "processed_article_counts": processed_article_counts,
-                "date": datetime.now().strftime("%Y-%m-%d"),
+                "date": datetime.now().strftime("%m%d-%H"),
             }
 
             is_success = self.notifier.send_briefing_card(briefing_data)
@@ -290,11 +300,17 @@ class SmartBriefCore:
                     self.db.delete_old_articles(article_retention_days)
                     logger.info("已成功从主数据库中删除旧文章记录。")
 
+                except DatabaseError as e:
+                    logger.error(f"清理旧文章时，数据库操作失败，任务中止: {e.get_detailed_message()}")
+                    raise  # 重新抛出，因为这可能影响数据一致性
                 except Exception as e:
-                    logger.error(f"清理旧文章时，删除向量失败，任务中止: {e}", exc_info=True)
+                    logger.error(f"清理旧文章时发生未知错误，任务中止: {e}", exc_info=True)
+                    raise  # 重新抛出，因为这可能影响数据一致性
 
+        except DatabaseError as e:
+            logger.error(f"获取旧文章ID时数据库操作失败: {e.get_detailed_message()}")
         except Exception as e:
-            logger.error(f"获取旧文章ID时发生错误: {e}", exc_info=True)
+            logger.error(f"获取旧文章ID时发生未知错误: {e}", exc_info=True)
 
         logger.info("旧文章清理任务结束。")
 
@@ -302,8 +318,10 @@ class SmartBriefCore:
         logger.info(f"开始清理超过 {report_retention_days} 天的过期报告。")
         try:
             self.db.delete_expired_reports(days=report_retention_days)
+        except DatabaseError as e:
+            logger.error(f"执行过期报告清理任务时数据库操作失败: {e.get_detailed_message()}")
         except Exception as e:
-            logger.error(f"执行过期报告清理任务时发生错误: {e}", exc_info=True)
+            logger.error(f"执行过期报告清理任务时发生未知错误: {e}", exc_info=True)
 
         logger.info("过期报告清理任务结束。")
         logger.info("所有周期性数据清理任务已执行完毕。")
@@ -466,6 +484,10 @@ class SmartBriefCore:
             self.trend_analyzer.save_industry_vectors(industry_vectors)
             logger.info("已将更新后的主趋势向量保存到文件。")
 
+        except TrendAnalysisError as e:
+            logger.error(f"趋势分析任务失败: {e.get_detailed_message()}")
+        except DatabaseError as e:
+            logger.error(f"孤儿实体聚类过程中数据库操作失败: {e.get_detailed_message()}")
         except Exception as e:
             logger.error(f"执行孤儿实体聚类任务时发生未知错误: {e}", exc_info=True)
         finally:
