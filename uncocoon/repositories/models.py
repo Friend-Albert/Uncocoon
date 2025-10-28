@@ -93,8 +93,8 @@ class Article:
             entities=data.get("entities", []),
             published_time=data.get("published_time"),
             created_at=data.get("created_at"),
-            is_sent_briefing=data.get("is_sent_briefing", False),
-            is_sent_report=data.get("is_sent_report", False),
+            is_sent_briefing=data.get("is_sent_briefing", data.get("is_sent_in_briefing", False)),
+            is_sent_report=data.get("is_sent_report", data.get("is_sent_as_alert", False)),
             prompt_tokens=data.get("prompt_tokens", 0),
             completion_tokens=data.get("completion_tokens", 0),
         )

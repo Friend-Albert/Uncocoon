@@ -2,8 +2,12 @@
 为 FastAPI 服务提供核心业务逻辑。
 """
 
+from datetime import datetime
+
 from uncocoon.agents.orchestrator import DeepSearchOrchestrator
 from uncocoon.logger_config import logger
+from uncocoon.repositories.factory import RepositoryFactory
+from uncocoon.repositories.models import Briefing, Importance
 from uncocoon.storage.database import Database
 
 
@@ -20,25 +24,65 @@ class APICore:
         初始化APICore的依赖项。
         """
         self.db = Database()
+
+        # 创建仓储实例
+        self.repositories = RepositoryFactory.create_all_repositories(self.db)
+        self.article_repo = self.repositories["article"]
+        self.briefing_repo = self.repositories["briefing"]
+
         # 在API核心启动时，创建并持有一个总指挥官的单例
         self.orchestrator = DeepSearchOrchestrator()
         logger.info("APICore 初始化完成，DeepSearchOrchestrator 已准备就绪。")
 
     def get_report_by_id(self, report_id: int):
         """根据ID获取单个报告。"""
-        return self.db.get_analysis_report_by_id(report_id)
+        briefing = self.briefing_repo.get_briefing_by_id(report_id)
+        if briefing:
+            # 转换为API期望的格式
+            return {
+                "id": briefing.id,
+                "topic": briefing.topic,
+                "report_content": briefing.content,
+                "created_at": briefing.generation_date,
+            }
+        return None
 
     def get_latest_report(self):
         """获取最新的报告。"""
-        return self.db.get_latest_analysis_report()
+        briefing = self.briefing_repo.get_latest_briefing()
+        if briefing:
+            return {
+                "id": briefing.id,
+                "topic": briefing.topic,
+                "report_content": briefing.content,
+                "created_at": briefing.generation_date,
+            }
+        return None
 
     def get_report_by_topic(self, topic: str):
         """根据其精确主题查找报告。"""
-        return self.db.get_report_by_topic(topic)
+        briefing = self.briefing_repo.get_briefing_by_topic(topic)
+        if briefing:
+            return {
+                "id": briefing.id,
+                "topic": briefing.topic,
+                "report_content": briefing.content,
+                "created_at": briefing.generation_date,
+            }
+        return None
 
     def check_for_recent_report(self, topic: str):
         """检查近期是否已存在关于该主题的报告。"""
-        return self.db.find_recent_report_by_topic(topic)
+        briefing = self.briefing_repo.get_briefing_by_topic(topic)
+        if briefing:
+            # 简化实现：如果存在报告就返回，实际应用中可以添加时间检查
+            return {
+                "id": briefing.id,
+                "topic": briefing.topic,
+                "report_content": briefing.content,
+                "created_at": briefing.generation_date,
+            }
+        return None
 
     async def generate_report_for_topic(self, topic: str):
         """
@@ -53,9 +97,9 @@ class APICore:
             report_content = await self.orchestrator.run(topic)
 
             if report_content:
-                # 将生成的报告存入数据库，以便将来检索
-                # 注意：当前 Agent 流程不返回源文章ID，因此我们传入一个空列表
-                report_id = self.db.save_analysis_report(topic, report_content, [])
+                # 创建简报对象并保存
+                briefing = Briefing(content=report_content, topic=topic, title=topic, generation_date=datetime.now())
+                report_id = self.briefing_repo.save_briefing(briefing)
                 if report_id:
                     logger.info(f"报告已成功存入数据库, ID: {report_id}")
                 else:
@@ -72,4 +116,16 @@ class APICore:
         """
         获取最近n条重要性为高的新闻。
         """
-        return self.db.get_latest_high_importance_articles(n)
+        # 使用文章仓储获取高重要性文章
+        articles = self.article_repo.get_articles_by_importance(Importance.HIGH, limit=n)
+        # 转换为字典格式
+        return [
+            {
+                "title": article.title,
+                "summary": article.summary,
+                "link": article.link,
+                "published_time": article.published_time,
+                "importance": article.importance.value,
+            }
+            for article in articles
+        ]

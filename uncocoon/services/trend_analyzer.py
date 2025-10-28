@@ -33,7 +33,7 @@ class TrendAnalyzer:
     它采用批处理机制以提升效率，并能捕获无法匹配任何已知行业的“孤儿”实体，以备未来发现新趋势。
     """
 
-    def __init__(self, db: Database):
+    def __init__(self, db: Database, trend_repo=None):
         """
         初始化趋势分析器。
         1. 加载预计算好的行业嵌入基准。
@@ -43,6 +43,7 @@ class TrendAnalyzer:
         """
         logger.info("初始化趋势分析器 (TrendAnalyzer)...")
         self.db = db
+        self.trend_repo = trend_repo  # 注入趋势仓储
         self.industry_embeddings = self._load_industry_embeddings()
         self.llm_processor = LLMProcessor()
 
@@ -110,7 +111,11 @@ class TrendAnalyzer:
 
                 if matched_industries:
                     for industry_name, score in matched_industries:
-                        self.db.increment_trend_score(industry_name, score)
+                        # 优先使用趋势仓储，回退到直接数据库操作
+                        if self.trend_repo:
+                            self.trend_repo.save_trend(industry_name, score)
+                        else:
+                            self.db.increment_trend_score(industry_name, score)
                 else:
                     # 如果没有匹配到任何行业，则视为孤儿实体
                     logger.debug(f"实体 '{entity_text}' 未能匹配任何行业，存入孤儿缓冲区。")
