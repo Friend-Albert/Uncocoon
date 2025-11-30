@@ -110,19 +110,7 @@ class SmartBriefScheduler:
             id="orphan_clustering_task",
         )
 
-        logger.info("所有作业已根据当前配置重新加载。")
-
-    def _reload_config_and_reschedule_task(self):
-        """
-        定期重新加载配置，并在文件更改时重新安排作业。
-        """
-        config_manager = get_config_manager()
-        if config_manager.reload_if_changed():
-            logger.info("检测到配置更改，正在重新加载所有计划作业...")
-            for job in self.scheduler.get_jobs():
-                if job.id != "reload_config":
-                    job.remove()
-            self._schedule_jobs()
+        logger.info("所有作业已根据当前配置完成调度。")
 
     def run(self):
         """
@@ -132,14 +120,6 @@ class SmartBriefScheduler:
 
         # Schedule the core tasks
         self._schedule_jobs()
-
-        # Schedule the config reloader
-        self.scheduler.add_job(
-            self._reload_config_and_reschedule_task,
-            "interval",
-            minutes=1,
-            id="reload_config",
-        )
 
         logger.info("调度器已配置。")
 

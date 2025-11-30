@@ -1,14 +1,9 @@
 # smartbrief/api/server.py
+import asyncio
+import time
 from contextlib import asynccontextmanager
 
-from fastapi import (
-    BackgroundTasks,
-    Depends,
-    FastAPI,
-    HTTPException,
-    Query,
-    Request,
-)
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -16,6 +11,7 @@ from slowapi.util import get_remote_address
 
 from uncocoon.api.core import APICore
 from uncocoon.logger_config import logger
+from uncocoon.metrics import metrics
 
 # --- Rate Limiter Initialization ---
 limiter = Limiter(key_func=get_remote_address)
@@ -47,12 +43,27 @@ def get_core_agent(request: Request) -> APICore:
     return request.app.state.core_agent
 
 
+@app.middleware("http")
+async def metrics_middleware(request: Request, call_next):
+    start_ts = time.perf_counter()
+    status_code = 500
+    try:
+        response = await call_next(request)
+        status_code = response.status_code
+        return response
+    finally:
+        duration_ms = (time.perf_counter() - start_ts) * 1000
+        route = request.scope.get("route")
+        path_template = getattr(route, "path", request.url.path)
+        metrics.record_api_request(path_template, request.method, status_code, duration_ms)
+
+
 # --- Pydantic Models ---
 class ReportRequest(BaseModel):
     topic: str = Field(
         ...,
         description="需要生成报告的、经过前端拼接的完整主题。",
-        example="关于人工智能在医疗领域的应用与发展",
+        json_schema_extra={"example": "关于人工智能在医疗领域的应用与发展"},
     )
 
 
@@ -80,7 +91,6 @@ async def health_check():
 async def generate_report(
     request: Request,  # FastAPI will pass the request object
     report_req: ReportRequest,
-    background_tasks: BackgroundTasks,
     core_agent: APICore = Depends(get_core_agent),
 ):
     """
@@ -98,7 +108,7 @@ async def generate_report(
         }
 
     logger.info("未找到近期报告，开始新的生成任务。主题: %s", report_req.topic)
-    background_tasks.add_task(core_agent.generate_report_for_topic, report_req.topic)
+    asyncio.create_task(core_agent.generate_report_for_topic(report_req.topic))
     return {"message": "报告生成任务已在后台启动", "topic": report_req.topic}
 
 
@@ -161,6 +171,8 @@ async def get_all_briefings(
     获取所有已存储的【定时宏观简报】。
     """
     ascending = order == "asc"
+    if core_agent.vector_store is None:
+        raise HTTPException(status_code=503, detail="Vector store is not available")
     briefings = core_agent.vector_store.list_all_briefings(sort_by=sort_by, ascending=ascending, limit=limit)
     return briefings
 
@@ -202,3 +214,11 @@ async def get_high_importance_news(
     """
     news = core_agent.get_high_importance_news(n=n)
     return news
+
+
+@app.get("/metrics-lite", tags=["Monitoring"])
+async def metrics_lite():
+    """
+    返回轻量级的性能指标快照（JSON），无需额外监控进程。
+    """
+    return metrics.snapshot()

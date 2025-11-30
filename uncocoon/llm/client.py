@@ -1,9 +1,11 @@
+import time
 from typing import Any, Dict, List, Optional
 
 import openai
 
 from uncocoon.config import get_config_manager
 from uncocoon.logger_config import logger
+from uncocoon.metrics import metrics
 
 
 class LLMConnectionError(Exception):
@@ -44,6 +46,8 @@ class CoreLLMClient:
         """
         执行聊天补全请求。
         """
+        start_ts = time.perf_counter()
+        success = False
         try:
             response = self.client.chat.completions.create(
                 model=model if model else self.model_name,
@@ -55,15 +59,21 @@ class CoreLLMClient:
                 tools=tools,  # 传递 tools 参数
                 tool_choice=tool_choice,  # 传递 tool_choice 参数
             )
+            success = True
             return response
         except Exception as e:
             logger.error(f"LLM chat completion 失败: {e}", exc_info=True)
             raise LLMConnectionError(f"LLM chat completion 失败: {e}")
+        finally:
+            duration_ms = (time.perf_counter() - start_ts) * 1000
+            metrics.record_llm_call("chat", duration_ms, success)
 
     def embedding_completion(self, texts: List[str]) -> Optional[List[List[float]]]:
         """
         为给定文本列表生成 embedding 向量列表。
         """
+        start_ts = time.perf_counter()
+        success = False
         try:
             embedding_config = get_config_manager().get("embedding_model", {})
             model_name = embedding_config.get("model_name")
@@ -71,7 +81,11 @@ class CoreLLMClient:
                 raise LLMConnectionError("Embedding 模型名称未在配置中找到。")
 
             response = self.client.embeddings.create(input=texts, model=model_name)
+            success = True
             return [d.embedding for d in response.data]
         except Exception as e:
             logger.error(f"生成 embedding 时出错: {e}", exc_info=True)
             raise LLMConnectionError(f"生成 embedding 时出错: {e}")
+        finally:
+            duration_ms = (time.perf_counter() - start_ts) * 1000
+            metrics.record_llm_call("embedding", duration_ms, success)

@@ -9,6 +9,7 @@ from uncocoon.logger_config import logger
 from uncocoon.repositories.factory import RepositoryFactory
 from uncocoon.repositories.models import Briefing, Importance
 from uncocoon.storage.database import Database
+from uncocoon.storage.vector_store import VectorStore
 
 
 class APICore:
@@ -29,6 +30,13 @@ class APICore:
         self.repositories = RepositoryFactory.create_all_repositories(self.db)
         self.article_repo = self.repositories["article"]
         self.briefing_repo = self.repositories["briefing"]
+        self.trend_repo = self.repositories["trend"]
+
+        try:
+            self.vector_store = VectorStore()
+        except Exception as e:
+            self.vector_store = None
+            logger.error("初始化向量存储失败，相关 API 将不可用: %s", e, exc_info=True)
 
         # 在API核心启动时，创建并持有一个总指挥官的单例
         self.orchestrator = DeepSearchOrchestrator()

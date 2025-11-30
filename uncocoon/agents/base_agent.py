@@ -6,7 +6,7 @@ import abc
 from typing import Any, AsyncIterable, Callable, List
 
 from openai.types.chat import ChatCompletionChunk
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from uncocoon.models.events import BaseEvent
 from uncocoon.models.usage import TotalUsage
@@ -27,10 +27,7 @@ class Agent(abc.ABC, BaseModel):
     llm_model: str = Field(default="", description="Agent 执行时使用的 LLM 模型名称")
     tools: List[Callable] = Field(default_factory=list, description="Agent 可使用的工具列表")
 
-    class Config:
-        """Pydantic模型的配置类。"""
-
-        arbitrary_types_allowed = True
+    model_config = ConfigDict(arbitrary_types_allowed=True)
 
     @abc.abstractmethod
     async def astream(

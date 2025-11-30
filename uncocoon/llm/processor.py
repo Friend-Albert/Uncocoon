@@ -43,7 +43,7 @@ class LLMProcessor:
 
     def process_single_article(
         self, article: Dict[str, Any]
-    ) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, int]], Optional[str]]:
+    ) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, int]], Optional[str], Optional[str]]:
         """
         将单篇文章的处理委托给 ArticleAgent，并负责更新统计数据。
         """
@@ -64,7 +64,7 @@ class LLMProcessor:
             self.article_stats[importance_string] += 1
 
         # 返回与原始接口一致的结果
-        return final_result, usage, full_content
+        return final_result, usage, full_content, importance_string
 
     def get_embedding(self, text: str) -> Optional[List[float]]:
         """

@@ -5,7 +5,7 @@
 import abc
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from uncocoon.models.planning import Planning
 from uncocoon.models.usage import TotalUsage
@@ -30,10 +30,7 @@ class DeepSearchStateManager(abc.ABC, BaseModel):
     和从持久化存储中恢复状态。
     """
 
-    class Config:
-        """Pydantic模型的配置类。"""
-
-        arbitrary_types_allowed = True
+    model_config = ConfigDict(arbitrary_types_allowed=True)
 
     @abc.abstractmethod
     async def dump(self, state: DeepSearchState) -> None:

@@ -411,6 +411,33 @@ class Database:
             logger.error(f"获取文章统计信息时出错: {e}")
         return stats
 
+    def increment_trend_score(self, industry_name: str, delta_score: float) -> bool:
+        """
+        在 trend_scores 表中累加行业得分（若不存在则创建）。
+        """
+        sql = """
+            INSERT INTO trend_scores (industry_name, score, last_updated)
+            VALUES (?, ?, ?)
+            ON CONFLICT(industry_name)
+            DO UPDATE SET
+                score = trend_scores.score + excluded.score,
+                last_updated = excluded.last_updated
+        """
+        try:
+            with self.conn:
+                beijing_tz = timezone("Asia/Shanghai")
+                now_beijing = datetime.now(beijing_tz)
+                self.conn.execute(sql, (industry_name, delta_score, now_beijing))
+            return True
+        except sqlite3.Error as e:
+            logger.error(
+                "更新趋势分数时出错: industry_name=%s, delta_score=%s, error=%s",
+                industry_name,
+                delta_score,
+                e,
+            )
+            return False
+
     def get_all_articles_for_indexing(self) -> List[Dict[str, Any]]:
         """
         获取所有文章的核心信息，用于构建检索索引。
@@ -486,6 +513,19 @@ class Database:
         except sqlite3.Error as e:
             logger.error(f"获取最新 {limit} 篇文章用于去重时出错: {e}")
             return []
+
+    def reconnect(self):
+        """
+        关闭当前连接并重新建立，用于在长时间运行后释放 SQLite 缓存。
+        """
+        try:
+            if getattr(self, "conn", None):
+                self.conn.close()
+                logger.info("SQLite 连接已关闭，准备重新建立。")
+        except sqlite3.Error as e:
+            logger.warning(f"关闭 SQLite 连接时出错: {e}")
+        self._create_connection()
+        logger.info("SQLite 连接已重新建立。")
 
     def close(self):
         if self.conn:

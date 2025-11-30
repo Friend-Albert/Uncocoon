@@ -260,6 +260,15 @@ class SqliteArticleRepository(BaseRepository, ArticleRepository):
         except Exception as e:
             self._handle_database_error("delete_old_articles", e, {"days": days})
 
+    def get_old_article_ids(self, days: int) -> List[int]:
+        """获取指定天数之前的旧文章ID列表"""
+        sql = "SELECT id FROM articles WHERE published_time < datetime('now', '-{} days')".format(days)
+        try:
+            cursor = self._execute_query(sql)
+            return [row["id"] for row in cursor.fetchall()]
+        except Exception as e:
+            self._handle_database_error("get_old_article_ids", e, {"days": days})
+
     def get_article_statistics(self) -> Dict[str, int]:
         """获取文章统计信息"""
         stats = {"total_articles": 0, "sent_articles": 0, "unsent_articles": 0}

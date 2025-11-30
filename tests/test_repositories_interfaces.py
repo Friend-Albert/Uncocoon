@@ -35,6 +35,7 @@ class TestArticleRepositoryInterface:
             "get_articles_by_importance",
             "get_articles_by_date_range",
             "delete_old_articles",
+            "get_old_article_ids",
             "get_article_statistics",
         ]
 
@@ -64,6 +65,10 @@ class TestArticleRepositoryInterface:
         get_by_id = ArticleRepository.get_article_by_id
         assert get_by_id.__annotations__["article_id"] is int
         assert get_by_id.__annotations__.get("return") == Optional[Article]
+
+        get_old_ids = ArticleRepository.get_old_article_ids
+        assert get_old_ids.__annotations__["retention_days"] is int
+        assert get_old_ids.__annotations__.get("return") == List[int]
 
     def test_interface_documentation(self):
         """测试接口方法有适当的文档字符串"""

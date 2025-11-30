@@ -44,20 +44,34 @@ class TrendAnalyzer:
         logger.info("初始化趋势分析器 (TrendAnalyzer)...")
         self.db = db
         self.trend_repo = trend_repo  # 注入趋势仓储
-        self.industry_embeddings = self._load_industry_embeddings()
+        self.industry_vectors = self._load_industry_vectors()
+        self.industry_dim = next(iter(self.industry_vectors.values())).shape[0] if self.industry_vectors else 0
         self.llm_processor = LLMProcessor()
 
         # 核心缓冲区
         self.entity_buffer: List[str] = []
         self.unmatched_buffer: Dict[str, np.ndarray] = {}
 
-        logger.info(f"趋势分析器初始化完成。已加载 {len(self.industry_embeddings)} 个行业基准。")
+        logger.info(f"趋势分析器初始化完成。已加载 {len(self.industry_vectors)} 个行业基准。")
 
-    def _load_industry_embeddings(self) -> Dict[str, List[float]]:
+    def _ensure_industry_dim(self) -> int:
+        """确保 industry_dim 存在（用于绕过测试中跳过 __init__ 的场景）。"""
+        if getattr(self, "industry_dim", None):
+            return self.industry_dim
+
+        if self.industry_vectors:
+            first_vec = next(iter(self.industry_vectors.values()))
+            self.industry_dim = first_vec.shape[0]
+        else:
+            self.industry_dim = 0
+        return self.industry_dim
+
+    def _load_industry_vectors(self) -> Dict[str, np.ndarray]:
         """从pickle文件中加载行业嵌入基准。"""
         try:
             with open(EMBEDDINGS_PATH, "rb") as f:
-                return pickle.load(f)
+                raw_vectors = pickle.load(f)
+                return {name: np.array(vec, dtype=np.float32) for name, vec in raw_vectors.items()}
         except FileNotFoundError:
             logger.error(f"行业嵌入基准文件未找到: {EMBEDDINGS_PATH}")
             raise
@@ -76,6 +90,7 @@ class TrendAnalyzer:
             with open(EMBEDDINGS_PATH, "wb") as f:
                 pickle.dump(industry_vectors, f)
             logger.info(f"已成功将 {len(industry_vectors)} 个行业向量保存到 {EMBEDDINGS_PATH}")
+            self.industry_vectors = {name: np.array(vec, dtype=np.float32) for name, vec in industry_vectors.items()}
         except IOError as e:
             logger.error(f"保存行业向量文件时出错: {e}")
 
@@ -89,6 +104,26 @@ class TrendAnalyzer:
             logger.info(f"实体缓冲区已满 ({BATCH_SIZE}个)，开始批处理...")
             self._process_batch()
 
+    def _normalize_embedding(self, embedding: List[float]) -> np.ndarray:
+        """
+        将嵌入对齐到行业基准维度并做 L2 归一化。
+        如果返回 None 表示无法对齐。
+        """
+        industry_dim = self._ensure_industry_dim()
+        if not industry_dim:
+            return None
+        if len(embedding) < industry_dim:
+            logger.warning(f"嵌入维度 {len(embedding)} 小于行业基准维度 {industry_dim}，跳过。")
+            return None
+
+        # 如果更长则截断，对齐到统一维度
+        vec = np.array(embedding[:industry_dim], dtype=np.float32)
+        norm = np.linalg.norm(vec)
+        if norm == 0:
+            logger.warning("嵌入范数为0，跳过。")
+            return None
+        return vec / norm
+
     def _process_batch(self):
         """
         对缓冲区中的实体进行批处理。
@@ -100,14 +135,30 @@ class TrendAnalyzer:
         if not self.entity_buffer:
             return
 
+        industry_dim = self._ensure_industry_dim()
+
         try:
             # 步骤1: 批量获取嵌入
             entity_embeddings = self.llm_processor.get_embeddings(self.entity_buffer)
+            if not entity_embeddings:
+                logger.warning("未能获取实体嵌入，跳过本次批处理。")
+                return
 
             # 步骤2 & 3: 匹配与计分
             entity_pairs = zip(self.entity_buffer, entity_embeddings)
             for entity_text, entity_embedding in entity_pairs:
-                matched_industries = self._get_matching_industries(entity_embedding)
+                if entity_embedding is None:
+                    logger.warning(f"实体 '{entity_text}' 未返回嵌入，跳过。")
+                    continue
+
+                aligned_embedding = (
+                    self._normalize_embedding(entity_embedding) if industry_dim else np.array(entity_embedding)
+                )
+                if aligned_embedding is None:
+                    # _normalize_embedding 内已记录原因
+                    continue
+
+                matched_industries = self._get_matching_industries(aligned_embedding)
 
                 if matched_industries:
                     for industry_name, score in matched_industries:
@@ -138,7 +189,7 @@ class TrendAnalyzer:
         返回: 一个列表，包含所有相似度超过阈值的 (行业名, 相似度得分) 元组。
         """
         # 使用Numpy进行高效的向量运算
-        entity_vec = np.array(entity_embedding)
+        entity_vec = np.array(entity_embedding, dtype=np.float32)
         entity_norm = np.linalg.norm(entity_vec)
 
         if entity_norm == 0:
@@ -146,7 +197,7 @@ class TrendAnalyzer:
 
         matched_industries: List[Tuple[str, float]] = []
 
-        for industry_name, industry_embedding_val in self.industry_embeddings.items():
+        for industry_name, industry_embedding_val in self.industry_vectors.items():
             industry_vec = np.array(industry_embedding_val)
             industry_norm = np.linalg.norm(industry_vec)
 

@@ -25,6 +25,7 @@ class ConfigManagerAdapter:
         """
         self._app_config = app_config
         self._config_dict = self._convert_to_dict(app_config)
+        self._hot_reload_warned = False  # 仅提示一次热重载不支持
 
     def _convert_to_dict(self, app_config: AppConfig) -> Dict[str, Any]:
         """将Pydantic模型转换为字典格式，保持向后兼容
@@ -78,8 +79,9 @@ class ConfigManagerAdapter:
         Returns:
             bool: 总是返回False，表示未重新加载
         """
-        if not is_initial_load:
+        if not is_initial_load and not self._hot_reload_warned:
             logger.warning("配置热重载功能暂不支持，请使用reload_config()函数或重启应用")
+            self._hot_reload_warned = True
         return False
 
     @property

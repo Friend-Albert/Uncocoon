@@ -4,7 +4,7 @@
 
 from typing import List
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from uncocoon.models.planning import Planning, PlanningItem
 
@@ -18,10 +18,7 @@ class PlanningHolder(BaseModel):
     planning: Planning = Field(default_factory=Planning)
     max_plannings: int = 10
 
-    class Config:
-        """Pydantic模型的配置类。"""
-
-        arbitrary_types_allowed = True
+    model_config = ConfigDict(arbitrary_types_allowed=True)
 
     async def save_tasks(self, task_descriptions: List[str], worker_names: List[str]) -> str:
         """调用此函数保存计划任务，按顺序传入任务描述和要分配给的团队成员

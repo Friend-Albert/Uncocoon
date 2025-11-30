@@ -1,4 +1,5 @@
 # /Users/carpediem/project/Uncocoon/uncocoon/vector_store.py
+import time
 from typing import Any, List, Optional
 
 import lancedb
@@ -8,6 +9,7 @@ from openai import OpenAI
 
 from uncocoon.config import get_config_manager
 from uncocoon.logger_config import logger
+from uncocoon.metrics import metrics
 
 
 class VectorStore:
@@ -69,30 +71,45 @@ class VectorStore:
         """
         使用配置的嵌入模型为给定文本生成向量。
         """
+        start_ts = time.perf_counter()
+        success = False
         try:
             response = self.openai_client.embeddings.create(input=[text], model=self.model_name)
+            success = True
             return response.data[0].embedding[: self.embedding_dim]
         except Exception:
             log_message = f"生成文本嵌入时出错: model_name={self.model_name}, text_length={len(text)}"
             logger.error(log_message, exc_info=True)
             raise
+        finally:
+            duration_ms = (time.perf_counter() - start_ts) * 1000
+            metrics.record_vector_store("embedding", duration_ms, success)
 
     def add_article(self, article_id: int, summary: str):
         """
         将单个文章的摘要向量化并添加到数据库。
         """
+        start_ts = time.perf_counter()
+        success = False
         try:
             vector = self.get_embedding(summary)
             self.table.add(pd.DataFrame([{"id": article_id, "summary": summary, "vector": vector}]))
+            success = True
         except Exception:
             logger.error(f"向LanceDB添加文章向量时出错: article_id={article_id}", exc_info=True)
+        finally:
+            duration_ms = (time.perf_counter() - start_ts) * 1000
+            metrics.record_vector_store("add_article", duration_ms, success)
 
     def delete_articles(self, ids: List[int]):
         """
         根据文章ID列表，从向量数据库中删除对应的向量。
         """
+        start_ts = time.perf_counter()
+        success = False
         if not ids:
             logger.info("没有需要删除的向量，操作跳过。")
+            metrics.record_vector_store("delete", 0.0, True)
             return
 
         try:
@@ -100,21 +117,31 @@ class VectorStore:
             where_clause = f"id IN ({', '.join(map(str, ids))})"
             self.table.delete(where_clause)
             logger.info(f"已成功从LanceDB中删除 {len(ids)} 个向量。")
+            success = True
         except Exception:
             logger.error(f"从LanceDB删除文章向量时出错: ids={ids}", exc_info=True)
+        finally:
+            duration_ms = (time.perf_counter() - start_ts) * 1000
+            metrics.record_vector_store("delete", duration_ms, success)
 
     def query_similar_articles(self, query_text: str, n_results: int = 5) -> List[int]:
         """
         根据查询文本，检索最相似的文章ID。
         """
+        start_ts = time.perf_counter()
+        success = False
         try:
             query_vector = self.get_embedding(query_text)
             results = self.table.search(query_vector).metric("cosine").limit(n_results).to_pandas()
+            success = True
             return results["id"].astype(int).tolist() if not results.empty else []
         except Exception:
             log_message = f"在LanceDB中查询相似文章时出错: query_length={len(query_text)}, n_results={n_results}"
             logger.error(log_message, exc_info=True)
             return []
+        finally:
+            duration_ms = (time.perf_counter() - start_ts) * 1000
+            metrics.record_vector_store("query", duration_ms, success)
 
     def add_briefing(self, briefing_data: dict):
         """

@@ -14,6 +14,7 @@ from uncocoon.exceptions import (
 )
 from uncocoon.llm.processor import LLMProcessor
 from uncocoon.logger_config import logger
+from uncocoon.metrics import metrics
 from uncocoon.repositories.factory import RepositoryFactory
 from uncocoon.repositories.models import Article, Importance
 from uncocoon.services.data_fetcher import DataFetcher
@@ -142,20 +143,35 @@ class SmartBriefCore:
 
         processed_in_this_run = 0
         for article in new_articles:
+            start_ts = datetime.now()
+            success = False
+            importance_label = None
             try:
                 (
                     llm_result,
                     usage_data,
                     full_content,
+                    importance_label,
                 ) = self.processor.process_single_article(article)
+                # usage_data 可能为 None，统一为默认空数据以避免 NoneType 错误
+                usage_data = usage_data or {"prompt_tokens": 0, "completion_tokens": 0}
+                if not llm_result:
+                    if importance_label == "ignore":
+                        logger.info(f"文章标记为不重要，跳过: {article.get('title', '未知标题')}")
+                        success = True  # 处理成功但无需保存
+                    else:
+                        logger.warning(f"LLM 返回空结果，跳过文章: {article.get('title', '未知标题')}")
+                    continue
 
-                if usage_data:
-                    # 暂时保留save_usage_stats，因为仓储中没有对应方法
-                    self.db.save_usage_stats(
-                        "article_processing",
-                        usage_data.get("prompt_tokens", 0),
-                        usage_data.get("completion_tokens", 0),
-                    )
+                # 如果模型返回中文重要性标签，则保留；否则回落到 None
+                importance_label = importance_label or llm_result.get("importance")
+
+                # 暂时保留save_usage_stats，因为仓储中没有对应方法
+                self.db.save_usage_stats(
+                    "article_processing",
+                    usage_data.get("prompt_tokens", 0),
+                    usage_data.get("completion_tokens", 0),
+                )
 
                 if llm_result:
                     total_tokens = usage_data.get("prompt_tokens", 0) + usage_data.get("completion_tokens", 0)
@@ -166,6 +182,7 @@ class SmartBriefCore:
 
                     if article_id:
                         processed_in_this_run += 1
+                        success = True
                         # 启用文章摘要的向量化存储
                         summary_for_embedding = llm_result.get("summary")
                         if summary_for_embedding:
@@ -206,6 +223,9 @@ class SmartBriefCore:
                     exc_info=True,
                 )
                 continue
+            finally:
+                duration_ms = (datetime.now() - start_ts).total_seconds() * 1000
+                metrics.record_article_process(duration_ms, importance_label, success)
 
         if processed_in_this_run > 0:
             logger.info(f"已处理并保存 {processed_in_this_run} 篇新文章。")
@@ -228,6 +248,8 @@ class SmartBriefCore:
             return
 
         logger.info(f"正在为 {len(articles_for_briefing)} 篇文章生成宏观分析...")
+        start_ts = datetime.now()
+        success = False
 
         # 转换Article模型为字典格式，以适配processor的接口
         articles_dict = [article.to_dict() for article in articles_for_briefing]
@@ -275,6 +297,7 @@ class SmartBriefCore:
             is_success = self.notifier.send_briefing_card(briefing_data)
 
             if is_success:
+                success = True
                 # 使用仓储标记文章为已发送
                 for article in articles_for_briefing:
                     self.article_repo.mark_article_as_sent(article.id, "briefing")
@@ -284,6 +307,8 @@ class SmartBriefCore:
                 logger.error("发送简报失败，将在下次重试。")
         else:
             logger.error("生成简报分析失败。")
+        duration_ms = (datetime.now() - start_ts).total_seconds() * 1000
+        metrics.record_briefing_generate(duration_ms, success)
         logger.info("--- [子任务结束] ---")
 
     def run_scheduled_briefing_cycle(self):
@@ -315,17 +340,14 @@ class SmartBriefCore:
         # --- 1. 清理旧文章 ---
         logger.info(f"开始清理超过 {article_retention_days} 天的旧文章。")
         try:
-            # 注意：仓储模式没有直接获取要删除的ID列表的方法
-            # 我们直接执行删除操作，获取删除数量
-            deleted_count = self.article_repo.delete_old_articles(article_retention_days)
-
-            if deleted_count == 0:
+            outdated_ids = self.article_repo.get_old_article_ids(article_retention_days)
+            if not outdated_ids:
                 logger.info("没有找到需要删除的旧文章。")
             else:
+                logger.info(f"即将删除 {len(outdated_ids)} 篇旧文章，并同步清理其向量。")
+                self.vector_store.delete_articles(outdated_ids)
+                deleted_count = self.article_repo.delete_old_articles(article_retention_days)
                 logger.info(f"已删除 {deleted_count} 篇旧文章。")
-                # 注意：这里需要手动获取被删除的文章ID以清理向量存储
-                # 由于仓储模式限制，暂时保留向量清理逻辑
-                # TODO: 在仓储中添加获取待删除文章ID的方法
 
         except Exception as e:
             logger.error(f"清理旧文章时发生错误: {e}", exc_info=True)
@@ -343,6 +365,7 @@ class SmartBriefCore:
 
         logger.info("过期报告清理任务结束。")
         logger.info("所有周期性数据清理任务已执行完毕。")
+        self._refresh_storage_connections()
 
     def delete_old_dedup_links_task(self):
         """从去重数据库中删除旧链接。"""
@@ -358,6 +381,32 @@ class SmartBriefCore:
         # 使用趋势仓储应用时间衰减
         decayed_count = self.trend_repo.apply_time_decay(decay_factor)
         logger.info(f"已对 {decayed_count} 个趋势应用时间衰减。")
+
+    def _refresh_storage_connections(self):
+        """在重度清理后重启数据库/向量存储连接以释放缓存。"""
+        logger.info("重启 SQLite 连接以释放缓存...")
+        try:
+            self.db.reconnect()
+        except Exception as e:
+            logger.error("重启 SQLite 连接失败: %s", e, exc_info=True)
+            return
+
+        # 重新实例化仓储对象以确保引用新的连接
+        self.repositories = RepositoryFactory.create_all_repositories(self.db)
+        self.article_repo = self.repositories["article"]
+        self.trend_repo = self.repositories["trend"]
+        self.briefing_repo = self.repositories["briefing"]
+        logger.info("仓储引用已同步到新的数据库连接。")
+        if hasattr(self, "trend_analyzer") and self.trend_analyzer:
+            self.trend_analyzer.db = self.db
+            self.trend_analyzer.trend_repo = self.trend_repo
+
+        # 重新建立 LanceDB 连接，释放旧的 mmap
+        try:
+            self.vector_store = VectorStore(config_manager=self.config_manager)
+            logger.info("LanceDB 连接已重新建立。")
+        except Exception as e:
+            logger.error("重建向量存储连接失败: %s", e, exc_info=True)
 
     def run_orphan_clustering_task(self):
         """定期的、独立的孤儿实体聚类任务。"""

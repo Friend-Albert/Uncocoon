@@ -222,6 +222,28 @@ class TestSqliteArticleRepository:
         assert article_repo.get_article_by_id(old_id) is None
         assert article_repo.get_article_by_id(new_id) is not None
 
+    def test_get_old_article_ids(self, article_repo):
+        """测试获取旧文章ID列表"""
+        base_time = datetime.now()
+        old_articles = [
+            Article(
+                title=f"旧文章{i}",
+                link=f"https://example.com/old{i}",
+                published_time=base_time - timedelta(days=10 + i),
+            )
+            for i in range(2)
+        ]
+        recent_article = Article(
+            title="新文章", link="https://example.com/newest", published_time=base_time - timedelta(days=1)
+        )
+
+        old_ids = [article_repo.save_article(article) for article in old_articles]
+        recent_id = article_repo.save_article(recent_article)
+
+        fetched_ids = article_repo.get_old_article_ids(5)
+        assert set(old_ids).issubset(set(fetched_ids))
+        assert recent_id not in fetched_ids
+
     def test_get_article_statistics(self, article_repo):
         """测试获取文章统计信息"""
         # 创建测试文章
@@ -440,7 +462,11 @@ class TestSqliteBriefingRepository:
         """测试根据主题获取简报"""
         # 创建同一主题的多篇简报
         for i in range(3):
-            briefing = Briefing(content=f"云计算报告内容 {i}...", title=f"云计算分析 {i}", topic="云计算")
+            briefing = Briefing(
+                content=f"云计算报告内容 {i}...",
+                title=f"云计算分析 {i}",
+                topic="云计算",
+            )
             briefing_repo.save_briefing(briefing)
 
         # 获取该主题的最新简报

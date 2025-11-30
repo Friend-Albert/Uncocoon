@@ -119,6 +119,19 @@ class ArticleRepository(ABC):
         pass
 
     @abstractmethod
+    def get_old_article_ids(self, retention_days: int) -> List[int]:
+        """
+        获取即将被删除的旧文章ID列表
+
+        Args:
+            retention_days: 保留天数
+
+        Returns:
+            List[int]: 旧文章ID列表
+        """
+        pass
+
+    @abstractmethod
     def get_article_statistics(self) -> Dict[str, Any]:
         """
         获取文章统计信息

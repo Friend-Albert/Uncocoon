@@ -38,7 +38,23 @@ class ContentFetcher:
 
             # 检查空返回，并记录警告
             if not text:
-                logger.warning(f"trafilatura 提取内容为空 (URL: {url})")
+                logger.warning(
+                    f"trafilatura 提取内容为空 (URL: {url}, status={response.status_code}, "
+                    f"html_len={len(html_content) if html_content else 0})"
+                )
+                # 兜底方案: 使用 trafilatura.fetch_url 再试一次
+                try:
+                    fallback_html = trafilatura.fetch_url(url, no_ssl=True)
+                    if fallback_html:
+                        fallback_text = trafilatura.extract(fallback_html, include_comments=False, include_tables=False)
+                        if fallback_text:
+                            logger.info(f"trafilatura.fetch_url 兜底提取成功 (URL: {url})")
+                            return fallback_text[:max_length]
+                        logger.warning(f"兜底 trafilatura.fetch_url 仍为空 (URL: {url}, html_len={len(fallback_html)})")
+                    else:
+                        logger.warning(f"兜底 trafilatura.fetch_url 未返回 HTML (URL: {url})")
+                except Exception as e:  # 防止兜底影响主流程
+                    logger.warning(f"兜底 trafilatura.fetch_url 过程异常 (URL: {url}): {e}")
                 return ""
 
             # 截断到最大长度并返回
