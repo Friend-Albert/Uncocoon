@@ -55,3 +55,11 @@ def test_add_briefing(temp_store):
     store.add_briefing(data)
     rows = store.list_all_briefings()
     assert rows and rows[0]["importance_score"] == 1
+
+
+def test_bulk_add_articles(temp_store):
+    store = temp_store
+    items = [(1, "hello"), (2, "world")]
+    store.add_articles_bulk(items)
+    ids = store.query_similar_articles("hello", n_results=2)
+    assert set(ids) == {1, 2}

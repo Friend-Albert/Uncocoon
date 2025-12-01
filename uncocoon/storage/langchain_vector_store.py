@@ -68,6 +68,29 @@ class LangChainVectorStore:
             duration_ms = (time.perf_counter() - start_ts) * 1000
             metrics.record_vector_store("lc_add_article", duration_ms, success)
 
+    def add_articles_bulk(self, items: List[tuple[int, str]]):
+        """批量写入文章向量。items: [(id, summary), ...]"""
+        start_ts = time.perf_counter()
+        success = False
+        if not items:
+            metrics.record_vector_store("lc_add_articles_bulk", 0.0, True)
+            return
+        try:
+            summaries = [s for _, s in items]
+            ids = [int(i) for i, _ in items]
+            raw_vecs = self.embeddings.embed_documents(summaries)
+            target_len = self.embedding_dim or (len(raw_vecs[0]) if raw_vecs else 0)
+            table = self._ensure_article_table(target_len or len(raw_vecs[0]))
+            aligned = [self._align_vector(list(v), target_len=target_len) for v in raw_vecs]
+            df = pd.DataFrame({"id": ids, "summary": summaries, "vector": aligned})
+            table.add(df)
+            success = True
+        except Exception:
+            logger.error("LangChain 向量存储批量写入失败", exc_info=True)
+        finally:
+            duration_ms = (time.perf_counter() - start_ts) * 1000
+            metrics.record_vector_store("lc_add_articles_bulk", duration_ms, success)
+
     def delete_articles(self, ids: List[int]):
         start_ts = time.perf_counter()
         success = False

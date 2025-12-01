@@ -1,6 +1,7 @@
 # /Users/carpediem/project/Uncocoon/uncocoon/llm/workflows/briefing_agent.py
 import json
 import os
+from collections import OrderedDict
 from typing import Any, Dict, List, Optional, Tuple
 
 from uncocoon.llm.langchain_client import LangChainLLMClient
@@ -17,6 +18,8 @@ class BriefingAgent:
         self.prompt_clustering_stage1 = self._load_prompt("stage1_clustering_prompt.txt")
         self.prompt_briefing_stage2 = self._load_prompt("stage2_briefing_prompt.txt")
         self.prompt_refinement_stage3 = self._load_prompt("stage3_refinement_prompt.txt")
+        self._stage1_cache: OrderedDict[str, Dict[str, Any]] = OrderedDict()
+        self._cache_max = 10
 
     def _load_prompt(self, file_name: str) -> str:
         prompts_dir = os.path.join(os.path.dirname(__file__), "../..", "prompts")
@@ -75,23 +78,32 @@ class BriefingAgent:
 
         # 阶段一
         logger.debug("BriefingAgent: 阶段一: 主题聚合...")
-        try:
-            stage1_user_prompt = f"请根据以下新闻列表进行处理:\n\n{article_summaries}"
-            response_stage1 = self.llm_client.chat_completion(
-                messages=[
-                    {"role": "system", "content": clustering_prompt_to_use},
-                    {"role": "user", "content": stage1_user_prompt},
-                ],
-                response_format={"type": "json_object"},
-                temperature=0.2,
-                timeout=1800,
-            )
-            stage1_result = json.loads(response_stage1.content)
-            thematic_insights = stage1_result.get("thematic_insights", [])
-            self._acc(total_usage, self._extract_usage(response_stage1))
-        except Exception as e:
-            logger.error(f"BriefingAgent: 阶段一失败: {e}", exc_info=True)
-            return None, total_usage
+        cache_key = str(hash(article_summaries))
+        if cache_key in self._stage1_cache:
+            cached = self._stage1_cache.pop(cache_key)
+            thematic_insights = cached["thematic_insights"]
+            logger.debug("BriefingAgent: 使用阶段一缓存结果。")
+        else:
+            try:
+                stage1_user_prompt = f"请根据以下新闻列表进行处理:\n\n{article_summaries}"
+                response_stage1 = self.llm_client.chat_completion(
+                    messages=[
+                        {"role": "system", "content": clustering_prompt_to_use},
+                        {"role": "user", "content": stage1_user_prompt},
+                    ],
+                    response_format={"type": "json_object"},
+                    temperature=0.2,
+                    timeout=1800,
+                )
+                stage1_result = json.loads(response_stage1.content)
+                thematic_insights = stage1_result.get("thematic_insights", [])
+                self._acc(total_usage, self._extract_usage(response_stage1))
+                self._stage1_cache[cache_key] = {"thematic_insights": thematic_insights}
+                if len(self._stage1_cache) > self._cache_max:
+                    self._stage1_cache.popitem(last=False)
+            except Exception as e:
+                logger.error(f"BriefingAgent: 阶段一失败: {e}", exc_info=True)
+                return None, total_usage
 
         # 阶段二
         logger.debug("BriefingAgent: 阶段二: 生成草稿...")

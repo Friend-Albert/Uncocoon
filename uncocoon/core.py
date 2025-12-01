@@ -1,6 +1,7 @@
 import os
 import pickle
 from datetime import datetime
+from typing import List
 
 import numpy as np
 from sklearn.cluster import DBSCAN
@@ -142,6 +143,7 @@ class SmartBriefCore:
             return
 
         processed_in_this_run = 0
+        to_vectorize: List[tuple[int, str]] = []
         for article in new_articles:
             start_ts = datetime.now()
             success = False
@@ -186,7 +188,7 @@ class SmartBriefCore:
                         # 启用文章摘要的向量化存储
                         summary_for_embedding = llm_result.get("summary")
                         if summary_for_embedding:
-                            self.vector_store.add_article(article_id, summary_for_embedding)
+                            to_vectorize.append((article_id, summary_for_embedding))
 
                         # 将提取的实体传递给 TrendAnalyzer
                         entities = llm_result.get("entities", [])
@@ -228,6 +230,18 @@ class SmartBriefCore:
                 metrics.record_article_process(duration_ms, importance_label, success)
 
         if processed_in_this_run > 0:
+            # 批量写入向量，降 IO；若不支持批量则逐条写
+            if hasattr(self.vector_store, "add_articles_bulk"):
+                try:
+                    self.vector_store.add_articles_bulk(to_vectorize)
+                except Exception:
+                    logger.error("批量写入向量失败，回退逐条写入。", exc_info=True)
+                    for aid, summary in to_vectorize:
+                        self.vector_store.add_article(aid, summary)
+            else:
+                for aid, summary in to_vectorize:
+                    self.vector_store.add_article(aid, summary)
+
             logger.info(f"已处理并保存 {processed_in_this_run} 篇新文章。")
 
         _, processed_article = self.processor.get_stat()
