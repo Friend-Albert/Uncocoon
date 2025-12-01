@@ -183,6 +183,13 @@ class SmartBriefCore:
                     article_id = self.article_repo.save_article(article_model)
 
                     if article_id:
+                        # 标记去重：仅处理成功后才落库
+                        try:
+                            content_for_dedup = f"{article.get('title','')} {article.get('summary','')}"
+                            self.dedup_service.mark_processed(article["link"], content_for_dedup)
+                        except Exception:
+                            logger.warning("处理去重标记失败: %s", article.get("link"), exc_info=True)
+
                         processed_in_this_run += 1
                         success = True
                         # 启用文章摘要的向量化存储

@@ -75,6 +75,15 @@ class LinkDeduplicator:
             logger.error(f"添加或检查链接到去重数据库时出错: {e}")
             return False  # 出错时，保守地认为链接已存在，避免重复处理
 
+    def has_link(self, link: str) -> bool:
+        """仅检查链接是否已存在，不写入。"""
+        try:
+            cursor = self.conn.execute("SELECT 1 FROM processed_links WHERE link = ? LIMIT 1", (link,))
+            return cursor.fetchone() is not None
+        except sqlite3.Error as e:
+            logger.error(f"检查链接去重数据库时出错: {e}")
+            return True  # 保守处理：认为已存在，防止重复
+
     def delete_old_links(self, days: int):
         try:
             beijing_tz = timezone("Asia/Shanghai")
@@ -150,9 +159,8 @@ class DeduplicationService:
         logger.info("统一去重服务初始化完成。")
 
     def is_duplicate(self, link: str, content: str) -> bool:
-        # 阶段一: 链接去重 (原子性的检查并添加)
-        # 如果add_link_if_not_exists返回False，说明链接已存在，因此是重复的。
-        if not self.link_deduplicator.add_link_if_not_exists(link):
+        # 阶段一: 链接去重 (仅检查，不写入)
+        if self.link_deduplicator.has_link(link):
             logger.debug(f"链接去重命中: {link}")
             return True
 
@@ -163,7 +171,13 @@ class DeduplicationService:
 
         return False
 
-    def add_to_cache(self, content: str):
-        """将新内容添加到内存缓存中，用于批次内的去重。"""
+    def mark_processed(self, link: str, content: str):
+        """处理成功后，持久化链接并更新内容缓存。"""
+        self.link_deduplicator.add_link_if_not_exists(link)
         self.content_cache.add(content)
-        logger.debug(f"新内容已添加到去重缓存: {content[:50]}...")
+        logger.debug(f"已标记处理成功，链接持久化并缓存内容: {link}")
+
+    def add_to_cache(self, content: str):
+        """保持向后兼容：仅更新内容缓存，不写数据库。"""
+        self.content_cache.add(content)
+        logger.debug("新内容已添加到去重缓存: %s...", content[:50])

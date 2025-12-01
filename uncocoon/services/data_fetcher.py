@@ -95,7 +95,7 @@ class DataFetcher:
                 headers = {
                     "User-Agent": "Mozilla/5.0 (compatible; Feedly/1.0; +http://www.feedly.com/fetcher.html)",
                     "Accept": "application/rss+xml, application/atom+xml, application/xml;q=0.9, "
-                            "text/xml;q=0.8, */*;q=0.5",
+                    "text/xml;q=0.8, */*;q=0.5",
                 }
                 response = requests.get(feed_url, headers=headers, timeout=10)
                 response.raise_for_status()
@@ -145,6 +145,7 @@ class DataFetcher:
 
                     # 将新文章添加到批次内缓存，以供后续比对
                     links_in_this_run.add(link)
+                    # 仅更新内容缓存（不写入持久化去重数据库）
                     self.deduplication_service.add_to_cache(content_to_hash)
 
             except Exception as e:
