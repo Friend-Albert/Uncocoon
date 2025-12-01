@@ -24,7 +24,7 @@ class HybridRetriever:
         self.config = get_config_manager()
         self.vector_store = vector_store
         self.table = vector_store.table  # 依然可以保留对table的直接访问，用于后续操作
-        logger.info(f"混合检索器已初始化，使用表: '{self.table.name}'")
+        logger.debug(f"混合检索器已初始化，使用表: '{self.table.name}'")
 
         self.bm25_index = None
         self.documents_map = {}  # 用于通过ID快速查找文档
@@ -82,7 +82,7 @@ class HybridRetriever:
             logger.error("BM25索引未构建，无法执行关键词检索。")
             return []
 
-        logger.info(f"开始对查询进行混合检索: '{query}'")
+        logger.debug(f"开始对查询进行混合检索: '{query}'")
 
         # 1. 向量检索
         vector_search_output = self.vector_store.query_similar_articles(query_text=query, n_results=k * 2)
@@ -96,7 +96,7 @@ class HybridRetriever:
         vector_results = [
             self.documents_map[article_id] for article_id in vector_article_ids if article_id in self.documents_map
         ]
-        logger.info(f"向量检索召回 {len(vector_results)} 个结果。")
+        logger.debug(f"向量检索召回 {len(vector_results)} 个结果。")
         logger.debug(
             "[DIAGNOSTIC] vector_results content: %s",
             json.dumps(vector_results, ensure_ascii=False, indent=2, default=str),
@@ -107,7 +107,7 @@ class HybridRetriever:
         bm25_scores = self.bm25_index.get_scores(tokenized_query)
         top_n_indices = sorted(range(len(bm25_scores)), key=lambda i: bm25_scores[i], reverse=True)[: k * 2]
         bm25_results = [self.documents_map[self.doc_ids_for_bm25[i]] for i in top_n_indices]
-        logger.info(f"BM25检索召回 {len(bm25_results)} 个结果。")
+        logger.debug(f"BM25检索召回 {len(bm25_results)} 个结果。")
         logger.debug(
             "[DIAGNOSTIC] bm25_results content: %s",
             json.dumps(bm25_results, ensure_ascii=False, indent=2, default=str),

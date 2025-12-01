@@ -80,7 +80,7 @@ class SmartBriefCore:
 
     def _get_initial_llm_stats(self) -> dict:
         """从数据库获取未发送文章的统计信息，用于初始化 LLMProcessor。"""
-        logger.info("正在从数据库加载初始LLM统计数据...")
+        logger.debug("正在从数据库加载初始LLM统计数据...")
         initial_stats = {
             "total_usage": {"prompt_tokens": 0, "completion_tokens": 0},
             "article_stats": {"ignore": 0, "low": 0, "medium": 0, "high": 0},
@@ -104,7 +104,7 @@ class SmartBriefCore:
                 if importance in initial_stats["article_stats"]:
                     initial_stats["article_stats"][importance] += 1
 
-            logger.info(f"初始统计数据: {initial_stats}")
+            logger.debug("初始统计数据: %s", initial_stats)
 
         except Exception as e:
             logger.error(f"加载初始统计数据时发生错误: {e}", exc_info=True)
@@ -232,19 +232,19 @@ class SmartBriefCore:
 
         _, processed_article = self.processor.get_stat()
         logger.info(f"本周期总共分析文章数: {processed_article}")
-        logger.info("--- [任务结束] ---")
+        logger.debug("--- [任务结束 process_new_articles] ---")
 
     def _generate_and_send_briefing_from_db(self):
         """
         仅从数据库中获取未发送的文章，生成并发送简报。
         这是一个核心的、可独立调用的业务逻辑单元。
         """
-        logger.info("--- [子任务开始] 从数据库生成并发送简报 ---")
+        logger.debug("--- [子任务开始] 从数据库生成并发送简报 ---")
         # 使用仓储获取未发送的文章
         articles_for_briefing = self.article_repo.get_unsent_articles_for_briefing()
         if not articles_for_briefing:
             logger.info("数据库中没有新文章可供生成简报。")
-            logger.info("--- [子任务结束] ---")
+            logger.debug("--- [子任务结束 generate_briefing] ---")
             return
 
         logger.info(f"正在为 {len(articles_for_briefing)} 篇文章生成宏观分析...")
@@ -309,36 +309,32 @@ class SmartBriefCore:
             logger.error("生成简报分析失败。")
         duration_ms = (datetime.now() - start_ts).total_seconds() * 1000
         metrics.record_briefing_generate(duration_ms, success)
-        logger.info("--- [子任务结束] ---")
+        logger.debug("--- [子任务结束 generate_briefing] ---")
 
     def run_scheduled_briefing_cycle(self):
         """
         执行完整的定时简报任务周期，这是一个高级的编排函数。
         """
-        logger.info("--- [定时周期任务开始] ---")
+        logger.debug("--- [定时周期任务开始] ---")
         self.process_new_articles_task()  # 1. 获取新文章
         self._generate_and_send_briefing_from_db()  # 2. 从数据库生成简报
-        logger.info("--- [定时周期任务结束] ---")
+        logger.debug("--- [定时周期任务结束] ---")
 
     def log_db_stats_task(self):
         """记录当前数据库统计信息。"""
-        logger.info("--- [任务开始] 记录数据库统计信息 ---")
         stats = self.article_repo.get_article_statistics()
         logger.info(
             f"数据库统计: 总数: {stats['total_articles']}, "
             f"已发送: {stats['sent_articles']}, "
             f"未发送: {stats['unsent_articles']}"
         )
-        logger.info("--- [任务结束] ---")
 
     def run_cleanup_tasks(self, article_retention_days=30, report_retention_days=7):
         """
         运行所有清理任务，包括删除旧文章和过期报告。
         """
         logger.info("开始执行周期性数据清理任务...")
-
-        # --- 1. 清理旧文章 ---
-        logger.info(f"开始清理超过 {article_retention_days} 天的旧文章。")
+        logger.debug(f"开始清理超过 {article_retention_days} 天的旧文章。")
         try:
             outdated_ids = self.article_repo.get_old_article_ids(article_retention_days)
             if not outdated_ids:
@@ -352,10 +348,10 @@ class SmartBriefCore:
         except Exception as e:
             logger.error(f"清理旧文章时发生错误: {e}", exc_info=True)
 
-        logger.info("旧文章清理任务结束。")
+            logger.debug("旧文章清理任务结束。")
 
         # --- 2. 清理过期报告 ---
-        logger.info(f"开始清理超过 {report_retention_days} 天的过期报告。")
+        logger.debug(f"开始清理超过 {report_retention_days} 天的过期报告。")
         try:
             # 使用简报仓储删除过期报告
             deleted_reports = self.briefing_repo.delete_expired_briefings(report_retention_days)
@@ -363,7 +359,7 @@ class SmartBriefCore:
         except Exception as e:
             logger.error(f"执行过期报告清理任务时发生错误: {e}", exc_info=True)
 
-        logger.info("过期报告清理任务结束。")
+        logger.debug("过期报告清理任务结束。")
         logger.info("所有周期性数据清理任务已执行完毕。")
         self._refresh_storage_connections()
 

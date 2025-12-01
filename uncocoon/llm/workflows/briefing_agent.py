@@ -49,7 +49,7 @@ class BriefingAgent:
         """
         采用“主题聚合 -> 草稿生成 -> 精炼定稿”的三阶段工作流。
         """
-        logger.info("BriefingAgent: 启动三阶段简报生成流程...")
+        logger.debug("BriefingAgent: 启动三阶段简报生成流程...")
         total_usage = {"prompt_tokens": 0, "completion_tokens": 0}
 
         try:
@@ -142,7 +142,7 @@ class BriefingAgent:
             )
             final_report = json.loads(response_stage3.content)
             self._acc(total_usage, self._extract_usage(response_stage3))
-            logger.info("BriefingAgent: 三阶段简报生成流程成功完成。")
+            logger.info("BriefingAgent: 三阶段简报生成流程完成。")
             return final_report, total_usage
         except Exception as e:
             logger.error(f"BriefingAgent: 阶段三失败: {e}", exc_info=True)

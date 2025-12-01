@@ -48,7 +48,7 @@ class TrendAgent:
         if not cluster_entities:
             return None
 
-        logger.info(f"TrendAgent: 开始为包含 {len(cluster_entities)} 个实体的簇进行AI分析...")
+        logger.debug(f"TrendAgent: 开始为 {len(cluster_entities)} 个实体的簇进行AI分析...")
 
         # --- 阶段一: 命名 ---
         try:
@@ -72,7 +72,7 @@ class TrendAgent:
                 logger.error("TrendAgent: AI未能为簇生成有效名称。")
                 return None
 
-            logger.info(f"TrendAgent: 成功为簇命名: '{proposed_name}'")
+            logger.info(f"TrendAgent: 成功命名簇: '{proposed_name}'")
 
         except Exception as e:
             logger.error(f"TrendAgent: 趋势命名阶段失败: {e}", exc_info=True)
@@ -106,7 +106,7 @@ class TrendAgent:
                 logger.error("TrendAgent: AI未能为趋势生成有效解读。")
                 return None
 
-            logger.info("TrendAgent: 成功为趋势生成解读摘要。")
+            logger.debug("TrendAgent: 成功为趋势生成解读摘要。")
 
         except Exception as e:
             logger.error(f"TrendAgent: 趋势解读阶段失败: {e}", exc_info=True)

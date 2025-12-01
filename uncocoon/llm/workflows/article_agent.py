@@ -74,7 +74,7 @@ class ArticleAgent:
             importance = result_stage1.get("importance")
 
             if importance == "不重要":
-                logger.debug(f"{article['title']}-不重要-{usage1}")
+                logger.debug("%s-不重要-%s", article.get("title"), usage1)
                 return None, usage, None, "ignore"
 
             if importance == "低":
@@ -82,14 +82,14 @@ class ArticleAgent:
                 return result_stage1, usage, full_content, "low"
 
         except Exception as e:
-            logger.error(f"处理文章时出错 (阶段 1): {e}", exc_info=True)
+            logger.error("处理文章时出错 (阶段 1): %s", e, exc_info=True)
             raise LLMConnectionError(f"LLM API 调用在阶段 1 失败: {e}")
 
         # 阶段 2：深度摘要
         try:
             full_content = self.content_fetcher.fetch_article_content(article["link"], summary=article["summary"])
             if not full_content:
-                logger.warning("正文抓取为空，使用摘要作为阶段二输入: %s", article.get("title"))
+                logger.info("正文为空，使用摘要作为阶段二输入: %s", article.get("title"))
                 try:
                     from uncocoon.metrics import metrics
 
@@ -123,6 +123,6 @@ class ArticleAgent:
             return final_result, usage, full_content, importance_string
 
         except Exception as e:
-            logger.error(f"处理文章时出错 (阶段 2): {e}", exc_info=True)
+            logger.error("处理文章时出错 (阶段 2): %s", e, exc_info=True)
             fallback_importance = (importance or "中").lower()
             return result_stage1, usage, full_content, fallback_importance
