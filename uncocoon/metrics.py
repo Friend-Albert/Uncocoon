@@ -120,6 +120,7 @@ class MetricsRegistry:
         self.llm_lat: Dict[str, SlidingLatency] = defaultdict(SlidingLatency)
         self.briefing_lat = SlidingLatency()
         self.vector_lat: Dict[str, SlidingLatency] = defaultdict(SlidingLatency)
+        self.degradation: Dict[str, int] = defaultdict(int)
 
         self.api_lat: Dict[Tuple[str, str], SlidingLatency] = defaultdict(SlidingLatency)
         self.api_throughput: Dict[Tuple[str, str], List[RollingCounter]] = defaultdict(
@@ -147,6 +148,9 @@ class MetricsRegistry:
         for counter in self.api_throughput[key]:
             counter.record()
 
+    def record_degradation(self, name: str):
+        self.degradation[name] += 1
+
     # --- snapshot ---
     def snapshot(self) -> Dict[str, Dict]:
         api_snapshot = {}
@@ -173,6 +177,7 @@ class MetricsRegistry:
             "briefing": {"latency": self.briefing_lat.snapshot()},
             "vector_store": vector_snapshot,
             "api": api_snapshot,
+            "degradation": dict(self.degradation),
         }
 
 

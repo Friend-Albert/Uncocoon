@@ -1,33 +1,24 @@
-# /Users/carpediem/project/Uncocoon/uncocoon/llm_services/briefing_agent.py
+# /Users/carpediem/project/Uncocoon/uncocoon/llm/workflows/briefing_agent.py
 import json
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
-from uncocoon.llm.client import CoreLLMClient
+from uncocoon.llm.langchain_client import LangChainLLMClient
 from uncocoon.logger_config import logger
 
 
 class BriefingAgent:
     """
-    一个专门负责生成多阶段分析简报的智能体。
+    基于 LangChain 客户端的三阶段简报生成 Agent。
     """
 
-    def __init__(self, llm_client: CoreLLMClient):
-        """
-        初始化 BriefingAgent。
-
-        Args:
-            llm_client (CoreLLMClient): 用于与 LLM API 通信的客户端实例。
-        """
+    def __init__(self, llm_client: LangChainLLMClient):
         self.llm_client = llm_client
-
-        # BriefingAgent 自行加载其所需的提示
         self.prompt_clustering_stage1 = self._load_prompt("stage1_clustering_prompt.txt")
         self.prompt_briefing_stage2 = self._load_prompt("stage2_briefing_prompt.txt")
         self.prompt_refinement_stage3 = self._load_prompt("stage3_refinement_prompt.txt")
 
     def _load_prompt(self, file_name: str) -> str:
-        """从 prompts 目录加载提示。"""
         prompts_dir = os.path.join(os.path.dirname(__file__), "../..", "prompts")
         prompt_path = os.path.join(prompts_dir, file_name)
         try:
@@ -35,6 +26,18 @@ class BriefingAgent:
                 return f.read()
         except FileNotFoundError as e:
             raise FileNotFoundError(f"Prompt file not found at path: {prompt_path}") from e
+
+    def _extract_usage(self, message: Any) -> Dict[str, int]:
+        metadata = getattr(message, "response_metadata", {}) or {}
+        token_usage = metadata.get("token_usage") or metadata.get("usage") or {}
+        return {
+            "prompt_tokens": token_usage.get("prompt_tokens", token_usage.get("input_tokens", 0)) or 0,
+            "completion_tokens": token_usage.get("completion_tokens", token_usage.get("output_tokens", 0)) or 0,
+        }
+
+    def _acc(self, total_usage: Dict[str, int], current: Dict[str, int]):
+        total_usage["prompt_tokens"] += current.get("prompt_tokens", 0)
+        total_usage["completion_tokens"] += current.get("completion_tokens", 0)
 
     def generate_analysis(
         self,
@@ -44,16 +47,11 @@ class BriefingAgent:
         override_stage3_prompt: Optional[str] = None,
     ) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, int]]]:
         """
-        对一个周期内的重要新闻进行宏观总结和未来展望。
         采用“主题聚合 -> 草稿生成 -> 精炼定稿”的三阶段工作流。
-
-        Returns:
-            Tuple: (最终报告字典, 本次调用总usage)
         """
         logger.info("BriefingAgent: 启动三阶段简报生成流程...")
         total_usage = {"prompt_tokens": 0, "completion_tokens": 0}
 
-        # --- 准备原始材料和确定提示词 ---
         try:
             article_summaries = "\n".join(
                 [f"- {a['title']} ({a.get('importance', 'N/A')}): {a['summary']}" for a in articles]
@@ -71,12 +69,11 @@ class BriefingAgent:
             refinement_prompt_to_use = (
                 override_stage3_prompt if override_stage3_prompt is not None else self.prompt_refinement_stage3
             )
-
         except Exception as e:
             logger.error(f"BriefingAgent: 准备材料时出错: {e}", exc_info=True)
             return None, total_usage
 
-        # --- 阶段一: 主题聚合与洞察提炼 ---
+        # 阶段一
         logger.debug("BriefingAgent: 阶段一: 主题聚合...")
         try:
             stage1_user_prompt = f"请根据以下新闻列表进行处理:\n\n{article_summaries}"
@@ -89,22 +86,17 @@ class BriefingAgent:
                 temperature=0.2,
                 timeout=1800,
             )
-            stage1_result = json.loads(response_stage1.choices[0].message.content)
+            stage1_result = json.loads(response_stage1.content)
             thematic_insights = stage1_result.get("thematic_insights", [])
-            usage1 = response_stage1.usage
-            total_usage["prompt_tokens"] += usage1.prompt_tokens
-            total_usage["completion_tokens"] += usage1.completion_tokens
+            self._acc(total_usage, self._extract_usage(response_stage1))
         except Exception as e:
             logger.error(f"BriefingAgent: 阶段一失败: {e}", exc_info=True)
             return None, total_usage
 
-        # --- 阶段二: 基于洞察生成简报草稿 ---
+        # 阶段二
         logger.debug("BriefingAgent: 阶段二: 生成草稿...")
         try:
-            stage2_input = {
-                "thematic_insights": thematic_insights,
-                "original_news": article_summaries,
-            }
+            stage2_input = {"thematic_insights": thematic_insights, "original_news": article_summaries}
             stage2_user_prompt = json.dumps(stage2_input, ensure_ascii=False, indent=2)
 
             response_stage2 = self.llm_client.chat_completion(
@@ -116,15 +108,20 @@ class BriefingAgent:
                 temperature=0.7,
                 timeout=1800,
             )
-            stage2_draft = json.loads(response_stage2.choices[0].message.content)
-            usage2 = response_stage2.usage
-            total_usage["prompt_tokens"] += usage2.prompt_tokens
-            total_usage["completion_tokens"] += usage2.completion_tokens
+            stage2_draft = json.loads(response_stage2.content)
+            self._acc(total_usage, self._extract_usage(response_stage2))
         except Exception as e:
             logger.error(f"BriefingAgent: 阶段二失败: {e}", exc_info=True)
-            return None, total_usage
+            logger.warning("BriefingAgent: 阶段二失败，返回阶段一的聚合结果作为草稿。")
+            try:
+                from uncocoon.metrics import metrics
 
-        # --- 阶段三: 精炼定稿 ---
+                metrics.record_degradation("briefing.stage2_fallback")
+            except Exception:
+                pass
+            return {"thematic_insights": thematic_insights}, total_usage
+
+        # 阶段三
         logger.debug("BriefingAgent: 阶段三: 精炼定稿...")
         try:
             stage3_input = {
@@ -143,13 +140,17 @@ class BriefingAgent:
                 temperature=0.5,
                 timeout=1800,
             )
-            final_report = json.loads(response_stage3.choices[0].message.content)
-            usage3 = response_stage3.usage
-            total_usage["prompt_tokens"] += usage3.prompt_tokens
-            total_usage["completion_tokens"] += usage3.completion_tokens
+            final_report = json.loads(response_stage3.content)
+            self._acc(total_usage, self._extract_usage(response_stage3))
             logger.info("BriefingAgent: 三阶段简报生成流程成功完成。")
             return final_report, total_usage
         except Exception as e:
             logger.error(f"BriefingAgent: 阶段三失败: {e}", exc_info=True)
             logger.warning("BriefingAgent: 最终精炼步骤失败，将直接返回第二阶段的草稿。")
+            try:
+                from uncocoon.metrics import metrics
+
+                metrics.record_degradation("briefing.stage3_fallback")
+            except Exception:
+                pass
             return stage2_draft, total_usage

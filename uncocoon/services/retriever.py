@@ -7,7 +7,7 @@ from sentence_transformers import CrossEncoder
 from uncocoon.config import get_config_manager
 from uncocoon.logger_config import logger
 from uncocoon.storage.database import Database
-from uncocoon.storage.vector_store import VectorStore
+from uncocoon.storage.langchain_vector_store import LangChainVectorStore
 
 
 class HybridRetriever:
@@ -15,7 +15,7 @@ class HybridRetriever:
     封装了混合检索与重排的逻辑。
     """
 
-    def __init__(self, vector_store: VectorStore):
+    def __init__(self, vector_store: LangChainVectorStore):
         """
         初始化检索器，并根据配置加载重排模型。
         Args:

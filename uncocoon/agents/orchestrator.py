@@ -20,7 +20,7 @@ from uncocoon.models.events import BaseEvent, OutputTextEvent
 from uncocoon.services.retriever import HybridRetriever
 from uncocoon.state.deep_search_state import DeepSearchState
 from uncocoon.state.global_state import GlobalState
-from uncocoon.storage.vector_store import VectorStore
+from uncocoon.storage.langchain_vector_store import LangChainVectorStore
 
 
 class DeepSearchOrchestrator:
@@ -61,8 +61,7 @@ class DeepSearchOrchestrator:
         self.tavily_client = TavilyClient(api_key=tavily_api_key)
 
         # 初始化 VectorStore 和 HybridRetriever
-        # VectorStore 会从 get_config_manager() 中自动加载配置
-        vector_store = VectorStore()
+        vector_store = LangChainVectorStore()
         self.retriever = HybridRetriever(vector_store=vector_store)
 
         # 加载 LLM 生成专家的系统提示

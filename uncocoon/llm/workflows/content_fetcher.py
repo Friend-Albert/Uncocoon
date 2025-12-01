@@ -1,8 +1,12 @@
 # /Users/carpediem/project/Uncocoon/uncocoon/llm_services/content_fetcher.py
+import random
+from urllib.parse import urlparse
+
 import requests
 import trafilatura
 
 from uncocoon.logger_config import logger
+from uncocoon.metrics import metrics
 
 
 class ContentFetcher:
@@ -10,7 +14,40 @@ class ContentFetcher:
     一个专门负责从URL获取和提取文章正文内容的服务。
     """
 
-    def fetch_article_content(self, url: str, max_length: int = 32000) -> str:
+    DEFAULT_HEADERS = {
+        "User-Agent": (
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36"
+        ),
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+    }
+
+    # 针对常见站点可定制额外头/引用
+    DOMAIN_HEADERS = {
+        "36kr.com": {
+            "Referer": "https://36kr.com/",
+        },
+    }
+
+    # 简单的随机 UA 池，避免单一 UA 被快速拦截
+    UA_POOL = [
+        DEFAULT_HEADERS["User-Agent"],
+        (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+        ),
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
+    ]
+
+    def _build_headers(self, domain: str) -> dict:
+        headers = dict(self.DEFAULT_HEADERS)
+        headers["User-Agent"] = random.choice(self.UA_POOL)
+        if domain in self.DOMAIN_HEADERS:
+            headers.update(self.DOMAIN_HEADERS[domain])
+        return headers
+
+    def fetch_article_content(self, url: str, summary: str = "", max_length: int = 32000) -> str:
         """
         获取并提取给定 URL 的文章正文。
 
@@ -25,8 +62,10 @@ class ContentFetcher:
                  会记录日志并返回一个空字符串。
         """
         try:
+            domain = urlparse(url).netloc
+            headers = self._build_headers(domain)
             # 使用 requests 获取页面，设置超时和伪装的 User-Agent
-            response = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
+            response = requests.get(url, headers=headers, timeout=15)
             response.raise_for_status()  # 如果请求失败(如 404, 500), 则抛出异常
 
             # 关键修复：显式地使用根据内容推测出的编码，解决中文乱码问题
@@ -55,6 +94,11 @@ class ContentFetcher:
                         logger.warning(f"兜底 trafilatura.fetch_url 未返回 HTML (URL: {url})")
                 except Exception as e:  # 防止兜底影响主流程
                     logger.warning(f"兜底 trafilatura.fetch_url 过程异常 (URL: {url}): {e}")
+                # 若允许，回退使用摘要，避免中断
+                if summary:
+                    logger.warning("正文为空，使用摘要回退: %s", url)
+                    metrics.record_degradation("fetcher.summary_fallback")
+                    return summary[:max_length]
                 return ""
 
             # 截断到最大长度并返回
@@ -65,4 +109,8 @@ class ContentFetcher:
             return ""
         except Exception as e:
             logger.error(f"使用 trafilatura 提取文章正文时发生未知错误 (URL: {url}): {e}")
+            if summary:
+                logger.warning("正文提取异常，使用摘要回退: %s", url)
+                metrics.record_degradation("fetcher.summary_fallback")
+                return summary[:max_length]
             return ""

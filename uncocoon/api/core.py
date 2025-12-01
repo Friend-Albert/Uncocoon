@@ -9,7 +9,7 @@ from uncocoon.logger_config import logger
 from uncocoon.repositories.factory import RepositoryFactory
 from uncocoon.repositories.models import Briefing, Importance
 from uncocoon.storage.database import Database
-from uncocoon.storage.vector_store import VectorStore
+from uncocoon.storage.langchain_vector_store import LangChainVectorStore
 
 
 class APICore:
@@ -33,7 +33,7 @@ class APICore:
         self.trend_repo = self.repositories["trend"]
 
         try:
-            self.vector_store = VectorStore()
+            self.vector_store = LangChainVectorStore()
         except Exception as e:
             self.vector_store = None
             logger.error("初始化向量存储失败，相关 API 将不可用: %s", e, exc_info=True)

@@ -23,7 +23,7 @@
     *   **洞察简报**: 自动聚合每日重要信息，生成结构化的“最新洞察”和“历史简报”。
     *   **主题切换**: 支持浅色/深色主题，并能自动匹配操作系统偏好。
 *   **RAG驱动的深度分析 (后台能力)**:
-    *   **向量化存储**: 自动将所有处理过的文章进行向量化，并存入 `LanceDB` 向量数据库。
+    *   **向量化存储**: 自动将所有处理过的文章进行向量化，并存入 `LanceDB` 向量数据库（LangChain 适配，按配置的 `embedding_dim` 截断/补零）。
     *   **按需报告生成**: 提供API端点，可以针对特定主题，利用RAG（检索增强生成）技术生成深度分析报告。
 
 ## 🏛️ 系统架构
@@ -46,6 +46,8 @@
 
 ## 🚀 安装与运行
 
+> 重要变更：项目已切换到 LangChain 架构，向量存储使用 LanceDB（LangChain 适配），LLM/嵌入模型参数来自配置文件；嵌入维度不匹配时表会自动重建并清空旧向量，请先备份重要数据。
+
 ### 1. 克隆项目
 
 ```bash
@@ -55,7 +57,7 @@ cd Uncocoon
 
 ### 2. 安装依赖
 
-项目依赖的 Python 包已在 `requirements.txt` 文件中列出。建议在虚拟环境中使用 `pip` 进行安装：
+项目依赖的 Python 包已在 `requirements.txt` 文件中列出（已切换 LangChain 架构）。建议在虚拟环境中使用 `pip` 进行安装：
 
 ```bash
 python -m venv venv
@@ -74,10 +76,10 @@ pip install -r requirements.txt
 2.  编辑 `config/config.yaml` 文件，并填入您的个人信息：
     *   **`rss_feeds`**: 添加您想关注的 RSS 订阅源链接列表。
     *   **`text_model` / `embedding_model`**:
-        *   `api_key`: **必须**填写真实的 API 密钥。
-        *   `base_url`: 如果您使用代理或非官方接口，请填写对应的 URL。
-        *   `model_name`: 选择您希望使用的文本生成和 embedding 模型。
-        *   `embedding_dim`: **必须**配置 embedding 模型的输出维度 (e.g., 1024, 2048)。
+        *   `api_key` / `base_url` / `model_name`: 必填。系统已切换至 LangChain，调用基于 ChatOpenAI + 自定义 Embeddings。
+        *   `embedding_dim`: **必须**配置，向量存储会按此维度截断/补零并重建 LanceDB 表（与模型输出维度不符时旧向量会被覆盖）。
+    *   **`lancedb`**: 配置路径与集合名。若表向量维度不匹配，会自动重建（数据清空），生产环境请先备份。
+    *   **`rss_feeds`**: 保持现有格式；对易触发反爬的域名，可在抓取器代码/配置中补充定制 headers/cookies（默认已对 36kr 加 UA/Referer，正文为空时可回退摘要）。
     *   **`smtp`**: (可选) 如果需要邮件推送功能，请完整填写您的 SMTP 服务器信息。
 
 ### 4. 运行服务
@@ -115,7 +117,8 @@ Uncocoon/
 │   │   ├── core.py           # 轻量级API核心
 │   │   └── server.py         # FastAPI 服务定义 (不含启动逻辑)
 │   ├── core.py               # 重型后台核心
-│   ├── trend_analyzer.py     # 趋势分析模块
+│   ├── llm/                  # LangChain 客户端、Agents、Embeddings（默认绕过 tiktoken）
+│   ├── storage/              # 向量存储（LangChain LanceDB 版）等
 │   ├── ... (其他核心模块)
 │   └── prompts/              # 存放所有 LLM Prompts
 ├── run_backend.py            # 后台Agent服务入口

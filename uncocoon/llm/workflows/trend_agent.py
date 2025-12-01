@@ -3,7 +3,7 @@ import json
 import os
 from typing import Any, Dict, List, Optional, Tuple
 
-from uncocoon.llm.client import CoreLLMClient
+from uncocoon.llm.langchain_client import LangChainLLMClient
 from uncocoon.logger_config import logger
 
 
@@ -12,12 +12,9 @@ class TrendAgent:
     一个专门负责分析、命名和验证新兴趋势（实体簇）的智能体。
     """
 
-    def __init__(self, llm_client: CoreLLMClient):
+    def __init__(self, llm_client: LangChainLLMClient):
         """
         初始化 TrendAgent。
-
-        Args:
-            llm_client (CoreLLMClient): 用于与 LLM API 通信的客户端实例。
         """
         self.llm_client = llm_client
 
@@ -35,6 +32,14 @@ class TrendAgent:
                 return f.read()
         except FileNotFoundError as e:
             raise FileNotFoundError(f"Prompt file not found at path: {prompt_path}") from e
+
+    def _extract_usage(self, message: Any) -> Dict[str, int]:
+        metadata = getattr(message, "response_metadata", {}) or {}
+        token_usage = metadata.get("token_usage") or metadata.get("usage") or {}
+        return {
+            "prompt_tokens": token_usage.get("prompt_tokens", token_usage.get("input_tokens", 0)) or 0,
+            "completion_tokens": token_usage.get("completion_tokens", token_usage.get("output_tokens", 0)) or 0,
+        }
 
     def get_trend_analysis_for_cluster(self, cluster_entities: List[str]) -> Optional[Dict[str, Any]]:
         """
@@ -60,7 +65,7 @@ class TrendAgent:
                 temperature=0.1,
                 timeout=1800,
             )
-            naming_result = json.loads(response_naming.choices[0].message.content)
+            naming_result = json.loads(response_naming.content)
             proposed_name = naming_result.get("proposed_name")
 
             if not proposed_name:
@@ -94,7 +99,7 @@ class TrendAgent:
                 temperature=0.5,
                 timeout=1800,
             )
-            interpretation_result = json.loads(response_interpretation.choices[0].message.content)
+            interpretation_result = json.loads(response_interpretation.content)
             insight_summary = interpretation_result.get("insight_summary")
 
             if not insight_summary:
@@ -136,7 +141,7 @@ class TrendAgent:
                 timeout=1800,
             )
 
-            result = json.loads(response.choices[0].message.content)
+            result = json.loads(response.content)
             is_coherent = result.get("is_coherent", False)
             reason = result.get("reason", "未能获取判断理由。")
 

@@ -3,10 +3,9 @@
 import pytest
 
 from uncocoon.services.retriever import HybridRetriever
-from uncocoon.storage.vector_store import VectorStore
 
 
-class DummyVectorStore(VectorStore):
+class DummyVectorStore:
     def __init__(self, docs):
         self.docs = docs
         self.table = SimpleTable(docs)

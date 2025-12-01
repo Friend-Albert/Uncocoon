@@ -21,7 +21,6 @@ rss_feeds = config.rss_feeds
 
 from .adapter import ConfigManagerAdapter
 from .loader import ConfigLoader
-from .models import AppConfig
 
 # 向后兼容的全局实例
 _config_manager_adapter = None

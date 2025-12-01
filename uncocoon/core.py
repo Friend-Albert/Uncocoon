@@ -22,7 +22,7 @@ from uncocoon.services.notifier import Notifier
 from uncocoon.services.trend_analyzer import UNMATCHED_ENTITIES_PATH, TrendAnalyzer
 from uncocoon.storage.database import Database
 from uncocoon.storage.deduplication_db import DeduplicationService, LinkDeduplicator
-from uncocoon.storage.vector_store import VectorStore
+from uncocoon.storage.langchain_vector_store import LangChainVectorStore
 
 # --- 孤儿实体聚类任务的常量 ---
 MIN_ENTITIES_FOR_CLUSTERING = 100
@@ -72,7 +72,7 @@ class SmartBriefCore:
         initial_stats = self._get_initial_llm_stats()
         self.processor = LLMProcessor(initial_stats=initial_stats)
 
-        self.vector_store = VectorStore()
+        self.vector_store = LangChainVectorStore()
         self.notifier = Notifier()
         self.cost_estimator = CostEstimator()
         self.trend_analyzer = TrendAnalyzer(db=self.db, trend_repo=self.trend_repo)
@@ -403,7 +403,7 @@ class SmartBriefCore:
 
         # 重新建立 LanceDB 连接，释放旧的 mmap
         try:
-            self.vector_store = VectorStore(config_manager=self.config_manager)
+            self.vector_store = LangChainVectorStore(config_manager=self.config_manager)
             logger.info("LanceDB 连接已重新建立。")
         except Exception as e:
             logger.error("重建向量存储连接失败: %s", e, exc_info=True)

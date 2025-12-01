@@ -3,6 +3,7 @@
 from typing import Any, Dict, List, Optional, Tuple
 
 from uncocoon.llm.client import CoreLLMClient
+from uncocoon.llm.langchain_client import LangChainLLMClient
 from uncocoon.llm.workflows.article_agent import ArticleAgent
 from uncocoon.llm.workflows.briefing_agent import BriefingAgent
 from uncocoon.llm.workflows.content_fetcher import ContentFetcher
@@ -29,17 +30,18 @@ class LLMProcessor:
             self.total_usage = {"prompt_tokens": 0, "completion_tokens": 0}
             self.article_stats = {"ignore": 0, "low": 0, "medium": 0, "high": 0}
 
-        # 初始化核心LLM客户端
+        # 初始化 LLM 客户端
         self.llm_client = CoreLLMClient()
+        self.langchain_llm_client = LangChainLLMClient()
 
         # 初始化服务和Agent
         self.content_fetcher = ContentFetcher()
         self.article_agent = ArticleAgent(
-            llm_client=self.llm_client,
+            llm_client=self.langchain_llm_client,
             content_fetcher=self.content_fetcher,
         )
-        self.briefing_agent = BriefingAgent(llm_client=self.llm_client)
-        self.trend_agent = TrendAgent(llm_client=self.llm_client)
+        self.briefing_agent = BriefingAgent(llm_client=self.langchain_llm_client)
+        self.trend_agent = TrendAgent(llm_client=self.langchain_llm_client)
 
     def process_single_article(
         self, article: Dict[str, Any]
@@ -77,7 +79,7 @@ class LLMProcessor:
         """
         将 embedding 生成任务委托给 CoreLLMClient。
         """
-        return self.llm_client.embedding_completion(texts)
+        return self.langchain_llm_client.embedding_completion(texts)
 
     def generate_briefing_analysis(
         self,

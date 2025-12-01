@@ -25,7 +25,7 @@ embedding_model:
   api_key: YOUR_EMBEDDING_MODEL_API_KEY  # Can be the same or different from the text model
   base_url: YOUR_EMBEDDING_MODEL_BASE_URL # Can be the same or different
   model_name: YOUR_EMBEDDING_MODEL_NAME # !!! IMPORTANT: Replace with your actual embedding model name
-  embedding_dim: YOUR_EMBEDDING_DIMENSION # 嵌入向量的维度 (例如: 2048)
+  embedding_dim: YOUR_EMBEDDING_DIMENSION # 嵌入向量的维度 (例如: 2048)，LangChain 向量表按此长度截断/补零，长度不符会重建表并清空旧向量
 
 # 数据库配置
 database:
@@ -35,7 +35,7 @@ database:
 # LanceDB 向量数据库配置
 lancedb:
   path: "./lancedb_db" # 默认路径，可根据需要修改
-  collection_name: "articles" # 默认集合名称，可根据需要修改
+  collection_name: "articles" # 默认集合名称，可根据需要修改，向量表维度不符时会自动重建
 
 # 去重数据库配置
 deduplication_db:
@@ -50,6 +50,14 @@ scheduler:
     - "07:30"
     - "12:30"
     - "21:00"
+
+# (可选) 抓取器定制（反爬/降级）
+# fetcher:
+#   domain_headers:
+#     "36kr.com":
+#       Referer: "https://36kr.com/"
+#       Cookie: "your_cookie_if_needed"
+#   use_summary_on_empty: true  # 正文为空时回退摘要
 
 # (可选) 推送通知配置
 notifier:
