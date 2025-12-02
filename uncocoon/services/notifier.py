@@ -218,3 +218,47 @@ class Notifier:
         except Exception as e:
             logger.error(f"发送单篇文章通知时发生未知错误: {e}", exc_info=True)
             return False
+
+    def send_alert(self, title: str, content: str) -> bool:
+        """
+        发送简易文本/卡片告警到飞书，用于崩溃前的快速通知。
+        """
+        if not self.webhook_url:
+            logger.warning("飞书 Webhook URL 未配置，跳过告警发送。")
+            return False
+
+        payload = {
+            "msg_type": "interactive",
+            "card": {
+                "config": {"wide_screen_mode": True},
+                "header": {"template": "red", "title": {"content": f"⚠️ {title}", "tag": "plain_text"}},
+                "elements": [{"tag": "div", "text": {"tag": "lark_md", "content": content}}],
+            },
+        }
+
+        if self.signing_secret:
+            timestamp = int(time.time())
+            sign = self._generate_sign(timestamp)
+            payload["timestamp"] = timestamp
+            payload["sign"] = sign
+
+        try:
+            response = self.session.post(
+                self.webhook_url,
+                headers={"Content-Type": "application/json"},
+                data=json.dumps(payload),
+                timeout=8,
+            )
+            response.raise_for_status()
+            result = response.json()
+            if result.get("StatusCode") == 0 or result.get("code") == 0:
+                logger.info(f"已发送告警到飞书: {title}")
+                return True
+            logger.error(f"发送告警失败，API响应: {result}")
+            return False
+        except requests.exceptions.RequestException as e:
+            logger.error(f"发送告警时发生网络错误: {e}")
+            return False
+        except Exception as e:
+            logger.error(f"发送告警时发生未知错误: {e}", exc_info=True)
+            return False

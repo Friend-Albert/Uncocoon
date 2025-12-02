@@ -1,3 +1,4 @@
+import json
 import os
 import pickle
 from datetime import datetime
@@ -295,6 +296,7 @@ class SmartBriefCore:
                 self.vector_store.add_briefing(briefing_data_for_persistence)
             except Exception as e:
                 logger.error(f"无法将简报持久化到 LanceDB: {e}", exc_info=True)
+            self._save_briefing_json(briefing_data_for_persistence)
 
             briefing_cost = self.cost_estimator.calculate_cost(
                 usage_data["prompt_tokens"],
@@ -326,6 +328,8 @@ class SmartBriefCore:
                 self.processor.reset_stat()
             else:
                 logger.error("发送简报失败，将在下次重试。")
+            # 无论简报发送成功与否，发送一份指标快照便于监控
+            self._send_metrics_snapshot(is_success)
         else:
             logger.error("生成简报分析失败。")
         duration_ms = (datetime.now() - start_ts).total_seconds() * 1000
@@ -340,6 +344,40 @@ class SmartBriefCore:
         self.process_new_articles_task()  # 1. 获取新文章
         self._generate_and_send_briefing_from_db()  # 2. 从数据库生成简报
         logger.debug("--- [定时周期任务结束] ---")
+
+    def _save_briefing_json(self, briefing_data: dict):
+        """
+        将简报以 JSON 形式落地，便于人工检查（忽略 Git 跟踪）。
+        路径：brief/{year}/{MMDD-HHMMSS}.json
+        """
+        try:
+            ts_str = briefing_data.get("generation_date")
+            try:
+                ts = datetime.fromisoformat(ts_str) if ts_str else datetime.now()
+            except Exception:
+                ts = datetime.now()
+
+            dir_path = os.path.join("brief", ts.strftime("%Y"), ts.strftime("%m"))
+            os.makedirs(dir_path, exist_ok=True)
+            file_path = os.path.join(dir_path, f"{ts.strftime('%m-%d-%H%M%S')}.json")
+
+            with open(file_path, "w", encoding="utf-8") as f:
+                json.dump(briefing_data, f, ensure_ascii=False, indent=2)
+            logger.info(f"简报已保存为 JSON：{file_path}")
+        except Exception:
+            logger.error("简报 JSON 持久化失败", exc_info=True)
+
+    def _send_metrics_snapshot(self, briefing_sent_success: bool):
+        """发送 metrics-lite 指标快照到飞书，用于人工监控。"""
+        try:
+            snapshot = metrics.snapshot()
+            content = (
+                f"简报发送结果: {'成功' if briefing_sent_success else '失败'}\n"
+                f"```\n{json.dumps(snapshot, ensure_ascii=False, indent=2)}\n```"
+            )
+            self.notifier.send_alert("简报后指标快照", content)
+        except Exception:
+            logger.error("发送指标快照失败", exc_info=True)
 
     def log_db_stats_task(self):
         """记录当前数据库统计信息。"""

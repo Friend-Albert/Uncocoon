@@ -17,7 +17,13 @@ class _LLMObsCallback(BaseCallbackHandler):
     """记录 LangChain 调用的用量/耗时的轻量级回调。"""
 
     def on_llm_end(self, response, *, run_id, parent_run_id=None, **kwargs):  # noqa: D401
-        usage = response.response_metadata.get("token_usage", {})
+        # 兼容不同 LangChain 版本：可能是 LLMResult.llm_output 或 AIMessage.response_metadata
+        meta = {}
+        if hasattr(response, "response_metadata"):
+            meta = response.response_metadata or {}
+        elif hasattr(response, "llm_output"):
+            meta = response.llm_output or {}
+        usage = meta.get("token_usage", {})
         logger.debug(
             "[LC-OBS] run=%s prompt_tokens=%s completion_tokens=%s",
             run_id,
