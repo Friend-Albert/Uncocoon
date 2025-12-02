@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from langchain_core.runnables import Runnable
 
 from uncocoon.llm.workflows.article_agent import ArticleAgent
 
@@ -19,6 +20,8 @@ class FakeLLMClient:
     def __init__(self, responses):
         self.responses = responses
         self.calls = 0
+        # 提供 chat 属性用于 LCEL 链
+        self.chat = FakeLCModel(self)
 
     def chat_completion(self, *_, **__):
         if self.calls >= len(self.responses):
@@ -28,6 +31,21 @@ class FakeLLMClient:
         if isinstance(resp, Exception):
             raise resp
         return resp
+
+
+class FakeLCModel(Runnable):
+    def __init__(self, client, bind_kwargs=None):
+        super().__init__()
+        self.client = client
+        self.bind_kwargs = bind_kwargs or {}
+
+    def bind(self, **kwargs):
+        merged = dict(self.bind_kwargs)
+        merged.update(kwargs)
+        return FakeLCModel(self.client, merged)
+
+    def invoke(self, _input, config=None, **_kwargs):
+        return self.client.chat_completion()
 
 
 class FakeFetcher:

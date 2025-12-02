@@ -261,7 +261,7 @@ class SmartBriefCore:
         仅从数据库中获取未发送的文章，生成并发送简报。
         这是一个核心的、可独立调用的业务逻辑单元。
         """
-        logger.debug("--- [子任务开始] 从数据库生成并发送简报 ---")
+        logger.debug("从数据库生成并发送简报")
         # 使用仓储获取未发送的文章
         articles_for_briefing = self.article_repo.get_unsent_articles_for_briefing()
         if not articles_for_briefing:
@@ -425,7 +425,7 @@ class SmartBriefCore:
     def delete_old_dedup_links_task(self):
         """从去重数据库中删除旧链接。"""
         retention_days = self.config_manager.get("deduplication_db", {}).get("retention_days", 7)
-        logger.info(f"--- [任务开始] 删除 {retention_days} 天前的旧去重链接 ---")
+        logger.debug("开始删除过期去重链接")
         self.link_deduplicator.delete_old_links(retention_days)
         logger.info("--- [任务结束] ---")
 
@@ -465,7 +465,7 @@ class SmartBriefCore:
 
     def run_orphan_clustering_task(self):
         """定期的、独立的孤儿实体聚类任务。"""
-        logger.info("--- [任务开始] 检查孤儿实体以发现新趋势 ---")
+        logger.debug("开始检查孤儿实体以发现新趋势")
 
         # 1. 检查孤儿实体文件是否存在
         if not os.path.exists(UNMATCHED_ENTITIES_PATH):

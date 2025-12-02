@@ -3,6 +3,9 @@ import json
 import os
 from typing import Any, Dict, Optional, Tuple
 
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.runnables import Runnable
+
 from uncocoon.exceptions import LLMConnectionError
 from uncocoon.llm.langchain_client import LangChainLLMClient
 from uncocoon.llm.workflows.content_fetcher import ContentFetcher
@@ -19,6 +22,8 @@ class ArticleAgent:
         self.content_fetcher = content_fetcher
         self.system_prompt_stage1 = self._load_prompt("system_prompt_stage1.txt")
         self.system_prompt_stage2 = self._load_prompt("system_prompt_stage2.txt")
+        self.stage1_chain = self._build_stage1_chain()
+        self.stage2_chain = self._build_stage2_chain()
 
     def _load_prompt(self, file_name: str) -> str:
         prompts_dir = os.path.join(os.path.dirname(__file__), "../..", "prompts")
@@ -38,6 +43,43 @@ class ArticleAgent:
             "completion_tokens": token_usage.get("completion_tokens", token_usage.get("output_tokens", 0)) or 0,
         }
 
+    def _build_stage1_chain(self) -> Runnable:
+        """阶段一链路：prompt -> 模型（JSON输出）。"""
+        prompt = ChatPromptTemplate.from_messages(
+            [
+                ("system", self.system_prompt_stage1),
+                ("user", "<article>\n<title>{title}</title>\n<summary>{summary}</summary>\n</article>"),
+            ]
+        )
+        model = self.llm_client.chat.bind(
+            response_format={"type": "json_object"},
+            extra_body={"thinking": {"type": "disabled"}},
+            temperature=0.0,
+        )
+        return prompt | model
+
+    def _build_stage2_chain(self) -> Runnable:
+        """阶段二链路：prompt -> 模型（JSON输出）。"""
+        prompt = ChatPromptTemplate.from_messages(
+            [
+                ("system", self.system_prompt_stage2),
+                (
+                    "user",
+                    "<article>\n"
+                    "<importance>{importance}</importance>\n"
+                    "<title>{title}</title>\n"
+                    "<summary>{summary}</summary>\n"
+                    "<content>{content}</content>\n"
+                    "</article>",
+                ),
+            ]
+        )
+        model = self.llm_client.chat.bind(
+            response_format={"type": "json_object"},
+            temperature=0.5,
+        )
+        return prompt | model
+
     def process_article(
         self, article: Dict[str, Any]
     ) -> Tuple[Optional[Dict[str, Any]], Optional[Dict[str, int]], Optional[str], str]:
@@ -55,19 +97,7 @@ class ArticleAgent:
             summary_for_stage1 = (
                 article["summary"] if len(article["summary"]) > 100 else article.get("content", article["summary"])
             )
-            user_prompt_stage1 = (
-                f"<article>\n<title>{article['title']}</title>\n" f"<summary>{summary_for_stage1}</summary>\n</article>"
-            )
-
-            response_stage1 = self.llm_client.chat_completion(
-                messages=[
-                    {"role": "system", "content": self.system_prompt_stage1},
-                    {"role": "user", "content": user_prompt_stage1},
-                ],
-                response_format={"type": "json_object"},
-                extra_body={"thinking": {"type": "disabled"}},
-                temperature=0.0,
-            )
+            response_stage1 = self.stage1_chain.invoke({"title": article["title"], "summary": summary_for_stage1})
             usage1 = self._extract_usage(response_stage1)
             usage = usage1
             result_stage1 = json.loads(response_stage1.content)
@@ -97,20 +127,13 @@ class ArticleAgent:
                 except Exception:
                     pass
             content_for_stage2 = full_content if full_content else article["summary"]
-            user_prompt_stage2 = (
-                f"<article>\n<importance>{importance}</importance>\n"
-                f"<title>{article['title']}</title>\n"
-                f"<summary>{article['summary']}</summary>\n"
-                f"<content>{content_for_stage2}</content>\n</article>"
-            )
-
-            response_stage2 = self.llm_client.chat_completion(
-                messages=[
-                    {"role": "system", "content": self.system_prompt_stage2},
-                    {"role": "user", "content": user_prompt_stage2},
-                ],
-                response_format={"type": "json_object"},
-                temperature=0.5,
+            response_stage2 = self.stage2_chain.invoke(
+                {
+                    "importance": importance,
+                    "title": article["title"],
+                    "summary": article["summary"],
+                    "content": content_for_stage2,
+                }
             )
             usage2 = self._extract_usage(response_stage2)
             usage["prompt_tokens"] += usage2["prompt_tokens"]
