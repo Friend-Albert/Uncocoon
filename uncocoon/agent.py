@@ -5,7 +5,10 @@ from apscheduler.triggers.cron import CronTrigger
 
 from uncocoon.config import get_config_manager
 from uncocoon.core import SmartBriefCore  # 导入 SmartBriefCore
+from uncocoon.llm.langchain_client import LangChainLLMClient
 from uncocoon.logger_config import logger
+from uncocoon.memory.manager import MemoryManager
+from uncocoon.memory.store import MemoryStore
 
 
 class SmartBriefScheduler:
@@ -17,6 +20,8 @@ class SmartBriefScheduler:
         logger.info("正在初始化 SmartBrief 调度器...")
         self.core = SmartBriefCore()  # 实例化核心业务逻辑类
         self.scheduler = BlockingScheduler(timezone="Asia/Shanghai")
+        # 记忆管理器（聚类/升档/清理）
+        self.memory_manager = MemoryManager(store=MemoryStore(), llm_client=LangChainLLMClient())
         logger.info("调度器和核心业务模块已初始化。")
 
     def process_new_articles_task(self):
@@ -55,6 +60,10 @@ class SmartBriefScheduler:
     def run_orphan_clustering_task(self):
         """定期的、独立的孤儿实体聚类任务。"""
         self.core.run_orphan_clustering_task()
+
+    def run_memory_task(self):
+        """每天执行一次记忆聚类/升档/清理。"""
+        self.memory_manager.run_daily()
 
     def _schedule_jobs(self):
         """
@@ -108,6 +117,12 @@ class SmartBriefScheduler:
             self.run_orphan_clustering_task,
             CronTrigger(hour=5, minute=0),
             id="orphan_clustering_task",
+        )
+        self.scheduler.add_job(
+            self.run_memory_task,
+            CronTrigger(hour=0, minute=0),
+            id="memory_task",
+            replace_existing=True,
         )
 
         logger.info("所有作业已根据当前配置完成调度。")

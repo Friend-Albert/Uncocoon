@@ -186,7 +186,7 @@ class SmartBriefCore:
                     if article_id:
                         # 标记去重：仅处理成功后才落库
                         try:
-                            content_for_dedup = f"{article.get('title','')} {article.get('summary','')}"
+                            content_for_dedup = f"{article.get('title', '')} {article.get('summary', '')}"
                             self.dedup_service.mark_processed(article["link"], content_for_dedup)
                         except Exception:
                             logger.warning("处理去重标记失败: %s", article.get("link"), exc_info=True)
@@ -214,9 +214,7 @@ class SmartBriefCore:
                             )
 
                         logger.info(
-                            f"已处理文章: {article['title']}-"
-                            f"{llm_result.get('importance')}-"
-                            f"{total_tokens} tokens"
+                            f"已处理文章: {article['title']}-{llm_result.get('importance')}-{total_tokens} tokens"
                         )
                     else:
                         logger.warning(f"文章保存失败: {article['title']}-{llm_result.get('importance')}")
