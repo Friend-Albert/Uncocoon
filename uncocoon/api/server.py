@@ -221,4 +221,4 @@ async def metrics_lite():
     """
     返回轻量级的性能指标快照（JSON），无需额外监控进程。
     """
-    return metrics.snapshot()
+    return metrics.snapshot(localized=True)

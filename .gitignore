@@ -21,6 +21,7 @@ __pycache__/
 # IDE settings
 .idea/
 .vscode/
+.DS_Store
 
 # Environment variables
 .env

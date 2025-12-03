@@ -445,11 +445,9 @@ class SmartBriefCore:
     def _send_metrics_snapshot(self, briefing_sent_success: bool):
         """发送 metrics-lite 指标快照到飞书，用于人工监控。"""
         try:
-            snapshot = metrics.snapshot()
-            content = (
-                f"简报发送结果: {'成功' if briefing_sent_success else '失败'}\n"
-                f"```\n{json.dumps(snapshot, ensure_ascii=False, indent=2)}\n```"
-            )
+            snapshot = metrics.snapshot(localized=True)
+            content = f"简报发送结果: {'成功' if briefing_sent_success else '失败'}\n"
+            content += metrics.format_snapshot_markdown(snapshot)
             self.notifier.send_alert("简报后指标快照", content)
         except Exception:
             logger.error("发送指标快照失败", exc_info=True)

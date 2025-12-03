@@ -76,6 +76,42 @@ class RollingCounter:
             return len(self.events)
 
 
+class DegradationCounter:
+    """按名称统计降级事件，使用时间窗口。"""
+
+    def __init__(self, window_seconds: int = 86400):
+        self.window = window_seconds
+        self.events: Dict[str, Deque[float]] = defaultdict(deque)
+        self.lock = Lock()
+
+    def record(self, name: str, now: Optional[float] = None):
+        now = now or time.time()
+        with self.lock:
+            dq = self.events[name]
+            dq.append(now)
+            self._prune_single(dq, now)
+
+    def _prune_single(self, dq: Deque[float], now: float):
+        cutoff = now - self.window
+        while dq and dq[0] < cutoff:
+            dq.popleft()
+
+    def _prune_all(self, now: float):
+        for dq in self.events.values():
+            self._prune_single(dq, now)
+
+    def snapshot(self, total_24h: int = 0) -> Dict[str, Dict[str, float]]:
+        now = time.time()
+        with self.lock:
+            self._prune_all(now)
+            result: Dict[str, Dict[str, float]] = {}
+            for name, dq in self.events.items():
+                count = len(dq)
+                rate_24h = round(count / total_24h, 4) if total_24h > 0 else 0.0
+                result[name] = {"count_24h": count, "rate_24h": rate_24h}
+            return result
+
+
 class Importance24hCounter:
     """按照重要性统计近 24h 处理文章数。"""
 
@@ -84,13 +120,24 @@ class Importance24hCounter:
         self.events: Deque[Tuple[float, str]] = deque()
         self.lock = Lock()
         self.allowed = {"高", "中", "低", "不重要"}
+        # 兼容早期代码里使用的英文标签
+        self.aliases = {"high": "高", "medium": "中", "low": "低", "ignore": "不重要"}
 
     def record(self, importance: Optional[str], now: Optional[float] = None):
         now = now or time.time()
-        label = importance if importance in self.allowed else None
+        label = self._normalize_label(importance)
         with self.lock:
             self.events.append((now, label))
             self._prune(now)
+
+    def _normalize_label(self, importance: Optional[str]) -> Optional[str]:
+        """将重要性标签统一为中文，无法识别时返回 None。"""
+        if importance is None:
+            return None
+        label = str(importance).strip()
+        if label in self.allowed:
+            return label
+        return self.aliases.get(label.lower())
 
     def _prune(self, now: float):
         cutoff = now - self.window
@@ -120,7 +167,7 @@ class MetricsRegistry:
         self.llm_lat: Dict[str, SlidingLatency] = defaultdict(SlidingLatency)
         self.briefing_lat = SlidingLatency()
         self.vector_lat: Dict[str, SlidingLatency] = defaultdict(SlidingLatency)
-        self.degradation: Dict[str, int] = defaultdict(int)
+        self.degradation = DegradationCounter()
 
         self.api_lat: Dict[Tuple[str, str], SlidingLatency] = defaultdict(SlidingLatency)
         self.api_throughput: Dict[Tuple[str, str], List[RollingCounter]] = defaultdict(
@@ -149,10 +196,10 @@ class MetricsRegistry:
             counter.record()
 
     def record_degradation(self, name: str):
-        self.degradation[name] += 1
+        self.degradation.record(name)
 
     # --- snapshot ---
-    def snapshot(self) -> Dict[str, Dict]:
+    def snapshot(self, localized: bool = False) -> Dict[str, Dict]:
         api_snapshot = {}
         for (path, method), lat in self.api_lat.items():
             throughput = self.api_throughput[(path, method)]
@@ -167,18 +214,162 @@ class MetricsRegistry:
 
         llm_snapshot = {endpoint: lat.snapshot() for endpoint, lat in self.llm_lat.items()}
         vector_snapshot = {op: lat.snapshot() for op, lat in self.vector_lat.items()}
+        article_count_snapshot = self.article_importance.snapshot()
+        total_articles_24h = sum(article_count_snapshot.values())
+        degradation_snapshot = self.degradation.snapshot(total_articles_24h)
 
-        return {
+        snapshot = {
             "articles": {
                 "latency": self.article_lat.snapshot(),
-                "processed_24h": self.article_importance.snapshot(),
+                "processed_24h": article_count_snapshot,
             },
             "llm": llm_snapshot,
             "briefing": {"latency": self.briefing_lat.snapshot()},
             "vector_store": vector_snapshot,
             "api": api_snapshot,
-            "degradation": dict(self.degradation),
+            "degradation": degradation_snapshot,
         }
+        if localized:
+            return self._localize_snapshot(snapshot)
+        return snapshot
+
+    def _localize_snapshot(self, data: Dict[str, Dict]) -> Dict[str, Dict]:
+        lat_key_map = {"p50_ms": "p50秒", "p90_ms": "p90秒", "error_rate": "错误率", "count": "样本数"}
+        top_key_map = {
+            "articles": "文章",
+            "llm": "大模型",
+            "briefing": "简报生成",
+            "vector_store": "向量库",
+            "api": "API",
+            "degradation": "降级",
+        }
+        llm_name_map = {"chat_langchain": "请求链路", "embedding_langchain": "嵌入链路"}
+        vector_name_map = {"lc_add_articles_bulk": "文章写入", "lc_add_briefing": "简报写入"}
+        degradation_key_map = {"count_24h": "24小时次数", "rate_24h": "24小时降级率"}
+
+        def map_latency(lat: Dict[str, Optional[float]]) -> Dict[str, Optional[float]]:
+            mapped = {}
+            for k, v in lat.items():
+                new_key = lat_key_map.get(k, k)
+                if k in {"p50_ms", "p90_ms"} and v is not None:
+                    mapped[new_key] = round(v / 1000, 2)
+                else:
+                    mapped[new_key] = v
+            return mapped
+
+        localized_articles = {
+            "耗时": map_latency(data["articles"]["latency"]),
+            "近24小时处理数": data["articles"]["processed_24h"],
+        }
+
+        localized_llm = {llm_name_map.get(name, name): map_latency(lat) for name, lat in data["llm"].items()}
+
+        localized_briefing = {"耗时": map_latency(data["briefing"]["latency"])}
+
+        localized_vector = {
+            vector_name_map.get(name, name): map_latency(lat) for name, lat in data["vector_store"].items()
+        }
+
+        localized_api = {}
+        for name, snapshot in data["api"].items():
+            localized_api[name] = {
+                "耗时": map_latency(snapshot.get("latency", {})),
+                "每分钟吞吐": snapshot.get("throughput_per_min", {}),
+            }
+
+        localized = {
+            top_key_map["articles"]: localized_articles,
+            top_key_map["llm"]: localized_llm,
+            top_key_map["briefing"]: localized_briefing,
+            top_key_map["vector_store"]: localized_vector,
+            top_key_map["api"]: localized_api,
+            top_key_map["degradation"]: {
+                name: {degradation_key_map.get(k, k): v for k, v in detail.items()}
+                for name, detail in data["degradation"].items()
+            },
+        }
+        return localized
+
+    def format_snapshot_markdown(self, snapshot: Dict[str, Dict]) -> str:
+        """将本地化快照转换为 Markdown 文本（无代码块）。"""
+        lines: List[str] = []
+
+        def fmt(v: Optional[float]) -> str:
+            return "-" if v is None else f"{v}"
+
+        articles = snapshot.get("文章", {})
+        art_lat = articles.get("耗时", {})
+        art_cnt = articles.get("近24小时处理数", {})
+        lines.append("- 文章")
+        lines.append(
+            f"  - 耗时: p50秒 {fmt(art_lat.get('p50秒'))}; p90秒 {fmt(art_lat.get('p90秒'))}; "
+            f"错误率 {fmt(art_lat.get('错误率'))}; 样本数 {fmt(art_lat.get('样本数'))}"
+        )
+        lines.append(
+            "  - 近24小时处理数: 高 {高}，中 {中}，低 {低}，不重要 {不重要}，未知 {未知}".format(
+                高=art_cnt.get("高", 0),
+                中=art_cnt.get("中", 0),
+                低=art_cnt.get("低", 0),
+                不重要=art_cnt.get("不重要", 0),
+                未知=art_cnt.get("未知", 0),
+            )
+        )
+
+        llm = snapshot.get("大模型", {})
+        lines.append("- 大模型")
+        if llm:
+            for name, lat in llm.items():
+                lines.append(
+                    f"  - {name}: p50秒 {fmt(lat.get('p50秒'))}; p90秒 {fmt(lat.get('p90秒'))}; "
+                    f"错误率 {fmt(lat.get('错误率'))}; 样本数 {fmt(lat.get('样本数'))}"
+                )
+        else:
+            lines.append("  - 空")
+
+        briefing = snapshot.get("简报生成", {})
+        br_lat = briefing.get("耗时", {})
+        lines.append("- 简报生成")
+        lines.append(
+            f"  - 耗时: p50秒 {fmt(br_lat.get('p50秒'))}; p90秒 {fmt(br_lat.get('p90秒'))}; "
+            f"错误率 {fmt(br_lat.get('错误率'))}; 样本数 {fmt(br_lat.get('样本数'))}"
+        )
+
+        vector = snapshot.get("向量库", {})
+        lines.append("- 向量库")
+        if vector:
+            for name, lat in vector.items():
+                lines.append(
+                    f"  - {name}: p50秒 {fmt(lat.get('p50秒'))}; p90秒 {fmt(lat.get('p90秒'))}; "
+                    f"错误率 {fmt(lat.get('错误率'))}; 样本数 {fmt(lat.get('样本数'))}"
+                )
+        else:
+            lines.append("  - 空")
+
+        api = snapshot.get("API", {})
+        lines.append("- API")
+        if api:
+            for name, detail in api.items():
+                lat = detail.get("耗时", {})
+                tp = detail.get("每分钟吞吐", {})
+                lines.append(
+                    f"  - {name}: p50秒 {fmt(lat.get('p50秒'))}; p90秒 {fmt(lat.get('p90秒'))}; "
+                    f"错误率 {fmt(lat.get('错误率'))}; 样本数 {fmt(lat.get('样本数'))}"
+                )
+                lines.append(f"    - 每分钟吞吐: 1m {tp.get('1m', 0)}, 5m {tp.get('5m', 0)}, 15m {tp.get('15m', 0)}")
+        else:
+            lines.append("  - 空")
+
+        degrades = snapshot.get("降级", {})
+        lines.append("- 降级")
+        if degrades:
+            for name, detail in degrades.items():
+                lines.append(
+                    f"  - {name}: 24小时 {detail.get('24小时次数', 0)} 次；降级率 {detail.get('24小时降级率', 0)}"
+                )
+        else:
+            lines.append("  - 空")
+
+        return "\n".join(lines)
 
 
 # 单例实例
