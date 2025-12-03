@@ -14,8 +14,10 @@ from uncocoon.exceptions import (
     LLMConnectionError,
     TrendAnalysisError,
 )
+from uncocoon.llm.langchain_client import LangChainLLMClient
 from uncocoon.llm.processor import LLMProcessor
 from uncocoon.logger_config import logger
+from uncocoon.memory.store import MemoryStore
 from uncocoon.metrics import metrics
 from uncocoon.repositories.factory import RepositoryFactory
 from uncocoon.repositories.models import Article, Importance
@@ -78,7 +80,10 @@ class SmartBriefCore:
         self.notifier = Notifier()
         self.cost_estimator = CostEstimator()
         self.trend_analyzer = TrendAnalyzer(db=self.db, trend_repo=self.trend_repo)
+        self.memory_store = MemoryStore()
+        self.memory_llm = LangChainLLMClient()
         logger.info("SmartBriefCore 初始化完成。")
+        self.memory_store = MemoryStore()
 
     def _get_initial_llm_stats(self) -> dict:
         """从数据库获取未发送文章的统计信息，用于初始化 LLMProcessor。"""
@@ -328,6 +333,7 @@ class SmartBriefCore:
                 logger.error("发送简报失败，将在下次重试。")
             # 无论简报发送成功与否，发送一份指标快照便于监控
             self._send_metrics_snapshot(is_success)
+            self._write_memory_l0()
         else:
             logger.error("生成简报分析失败。")
         duration_ms = (datetime.now() - start_ts).total_seconds() * 1000
@@ -342,6 +348,77 @@ class SmartBriefCore:
         self.process_new_articles_task()  # 1. 获取新文章
         self._generate_and_send_briefing_from_db()  # 2. 从数据库生成简报
         logger.debug("--- [定时周期任务结束] ---")
+
+    def _write_memory_l0(self):
+        """
+        使用阶段一输入/输出调用 LLM 生成 L0 记忆列表（<=20 条，每条<=100 字），TTL=5 天。
+        内容来源：阶段一的 article_summaries + thematic_insights。
+        """
+        try:
+            payload = getattr(self.processor.briefing_agent, "get_last_stage1_payload", lambda: None)()
+            if not payload:
+                logger.debug("记忆写入跳过：无阶段一数据。")
+                return
+            article_summaries = payload.get("article_summaries") or ""
+            thematic_insights = payload.get("thematic_insights") or []
+            if not article_summaries and not thematic_insights:
+                logger.debug("记忆写入跳过：阶段一内容为空。")
+                return
+
+            user_content = json.dumps(
+                {
+                    "thematic_insights": thematic_insights,
+                    "original_news": article_summaries,
+                    "max_items": 20,
+                    "max_len": 100,
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+            tmpl = self._load_prompt("prompt_memory_l0_generate.txt")
+            prompt = tmpl.replace("{max_items}", str(20)).replace("{max_len}", str(100))
+            resp = self.memory_llm.chat_completion(
+                messages=[
+                    {"role": "system", "content": prompt},
+                    {"role": "user", "content": user_content},
+                ],
+                response_format={"type": "json_object"},
+                temperature=0.2,
+            )
+            try:
+                data = json.loads(resp.content)
+            except Exception:
+                logger.error("记忆写入跳过：LLM 返回非 JSON。")
+                return
+
+            memories = data.get("memories")
+            if not isinstance(memories, list):
+                logger.error("记忆写入跳过：LLM 输出不含 memories 列表。")
+                return
+
+            added = 0
+            for m in memories[:20]:
+                if not isinstance(m, str):
+                    continue
+                text = m.strip()
+                if not text:
+                    continue
+                if len(text) > 100:
+                    text = text[:100]
+                try:
+                    self.memory_store.add_entry(level="L0", content=text, tags=["briefing_stage1"], ttl_days=5)
+                    added += 1
+                except Exception:
+                    logger.error("写入单条记忆失败", exc_info=True)
+            if added:
+                logger.info("已写入 %s 条 L0 记忆 (TTL=5 天)。", added)
+        except Exception:
+            logger.error("写入 L0 记忆失败。", exc_info=True)
+
+    def _load_prompt(self, file_name: str) -> str:
+        prompt_path = os.path.join(os.path.dirname(__file__), "prompts", file_name)
+        with open(prompt_path, "r", encoding="utf-8") as f:
+            return f.read()
 
     def _save_briefing_json(self, briefing_data: dict):
         """

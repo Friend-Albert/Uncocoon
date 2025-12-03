@@ -76,6 +76,7 @@ class MemoryStore:
             ]
         )
         table.add(df)
+        logger.info("memory: add_entry level=%s id=%s content=%s", level, entry_id, content)
         return entry_id
 
     def search(

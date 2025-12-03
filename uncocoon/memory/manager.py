@@ -1,5 +1,6 @@
 import logging
 import os
+from datetime import datetime, timezone
 from typing import List
 
 import numpy as np
@@ -41,8 +42,8 @@ class MemoryManager:
             return
 
         vectors, meta = self._prepare_vectors(active)
-        if len(vectors) < 2:
-            self.logger.info("memory: 样本不足，直接清理过期")
+        if len(vectors) < 10:
+            self.logger.info("memory: 样本不足(<10)，直接清理过期")
             self.store.cleanup_expired()
             return
 
@@ -116,11 +117,23 @@ class MemoryManager:
         ttl_days = 30 if target_level == "L2" else 15
 
         # 组装提示
-        content_list = [f"- {m.get('content')}" for m in items]
+        now_str = datetime.now(timezone.utc).isoformat()
+        level_label = "30天长期记忆" if target_level == "L2" else "15天中期记忆"
+        content_list = []
+        for m in items:
+            created = m.get("created_at") or ""
+            expires = m.get("expires_at") or ""
+            content_list.append(f"- [created:{created} | expires:{expires}] {m.get('content')}")
         joined = "\n".join(content_list)
         max_len = 400 if target_level == "L2" else 200
-        prompt_text = self.prompt_template.format(target_level=target_level, max_len=max_len, cluster_entries=joined)
-        messages = [{"role": "user", "content": prompt_text}]
+        system_prompt = self.prompt_template
+        user_prompt = (
+            f"目标层级: {level_label}\n当前时间: {now_str}\n最大长度: {max_len}\n聚类条目（含创建/过期时间）:\n{joined}"
+        )
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ]
         try:
             resp = self.llm_client.chat_completion(messages=messages, response_format={"type": "json_object"})
             result = resp.content
@@ -140,6 +153,7 @@ class MemoryManager:
                 self.logger.info("memory: 升档内容为空，跳过")
                 return
             new_id = self.store.add_entry(target_level, content=content, ttl_days=ttl_days)
+            self.logger.info("memory: 新增 %s 记忆 id=%s content=%s", target_level, new_id, content)
             source_ids = [int(m.get("id")) for m in items if m.get("id") is not None]
             self.store.delete_entries(source_ids)
             self.logger.info(

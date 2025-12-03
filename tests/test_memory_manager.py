@@ -73,3 +73,61 @@ def test_process_cluster_llm_rejects_cluster():
         levels = {item["level"] for item in active}
         # 未升档，仍保留 L0
         assert levels == {"L0"}
+
+
+def test_run_daily_respects_min_samples():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        store = make_store(tmpdir)
+        for i in range(5):  # 小于 min_samples=8 (全 L0 簇)
+            store.add_entry("L0", f"short {i}")
+
+        mgr = MemoryManager(store, FakeLLM(valid=True))
+        mgr.run_daily()
+
+        active = store.get_active_entries()
+        levels = {item["level"] for item in active}
+        assert levels == {"L0"}  # 无升档
+
+
+def test_run_daily_promotes_l0_to_l1_when_threshold_met():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        store = make_store(tmpdir)
+        for i in range(10):  # 满足样本数与 min_samples
+            store.add_entry("L0", f"news {i}")
+
+        mgr = MemoryManager(store, FakeLLM(valid=True))
+        mgr.run_daily()
+
+        active = store.get_active_entries()
+        levels = {item["level"] for item in active}
+        assert "L1" in levels
+        assert "L0" not in levels
+
+
+def test_run_daily_promotes_to_l2_when_cluster_has_l1():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        store = make_store(tmpdir)
+        store.add_entry("L1", "existing L1")
+        for i in range(9):  # 满足总样本>=10
+            store.add_entry("L0", f"news {i}")
+
+        mgr = MemoryManager(store, FakeLLM(valid=True))
+        mgr.run_daily()
+
+        active = store.get_active_entries()
+        levels = {item["level"] for item in active}
+        assert levels == {"L2"}
+
+
+def test_run_daily_llm_rejects_cluster_no_deletion():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        store = make_store(tmpdir)
+        for i in range(8):
+            store.add_entry("L0", f"noise {i}")
+
+        mgr = MemoryManager(store, FakeLLM(valid=False))
+        mgr.run_daily()
+
+        active = store.get_active_entries()
+        levels = {item["level"] for item in active}
+        assert levels == {"L0"}  # 保留原数据，无升档删除

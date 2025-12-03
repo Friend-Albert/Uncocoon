@@ -47,6 +47,31 @@ class ContentFetcher:
             headers.update(self.DOMAIN_HEADERS[domain])
         return headers
 
+    def _decode_response(self, response: requests.Response) -> str:
+        """
+        尝试多种编码解码响应，优先使用 headers/apparent_encoding，避免中文乱码。
+        """
+        raw = response.content or b""
+        candidates = []
+        if response.encoding:
+            candidates.append(response.encoding)
+        if response.apparent_encoding:
+            candidates.append(response.apparent_encoding)
+        candidates.extend(["utf-8", "gb18030"])
+        seen = set()
+        for enc in candidates:
+            enc_lower = enc.lower()
+            if enc_lower in seen:
+                continue
+            seen.add(enc_lower)
+            try:
+                return raw.decode(enc, errors="ignore")
+            except Exception:
+                continue
+        # 回退 requests 的默认推断
+        response.encoding = response.apparent_encoding or response.encoding
+        return response.text
+
     def fetch_article_content(self, url: str, summary: str = "", max_length: int = 32000) -> str:
         """
         获取并提取给定 URL 的文章正文。
@@ -68,9 +93,8 @@ class ContentFetcher:
             response = requests.get(url, headers=headers, timeout=15)
             response.raise_for_status()  # 如果请求失败(如 404, 500), 则抛出异常
 
-            # 关键修复：显式地使用根据内容推测出的编码，解决中文乱码问题
-            response.encoding = response.apparent_encoding
-            html_content = response.text
+            # 关键修复：尽量使用合适的编码解码 HTML，避免中文乱码
+            html_content = self._decode_response(response)
 
             # 使用 trafilatura 提取正文，不包括评论和表格
             text = trafilatura.extract(html_content, include_comments=False, include_tables=False)

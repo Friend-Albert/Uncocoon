@@ -20,6 +20,7 @@ class BriefingAgent:
         self.prompt_refinement_stage3 = self._load_prompt("stage3_refinement_prompt.txt")
         self._stage1_cache: OrderedDict[str, Dict[str, Any]] = OrderedDict()
         self._cache_max = 10
+        self._last_stage1_payload: Optional[Dict[str, Any]] = None
 
     def _load_prompt(self, file_name: str) -> str:
         prompts_dir = os.path.join(os.path.dirname(__file__), "../..", "prompts")
@@ -101,8 +102,13 @@ class BriefingAgent:
                 self._stage1_cache[cache_key] = {"thematic_insights": thematic_insights}
                 if len(self._stage1_cache) > self._cache_max:
                     self._stage1_cache.popitem(last=False)
+                self._last_stage1_payload = {
+                    "article_summaries": article_summaries,
+                    "thematic_insights": thematic_insights,
+                }
             except Exception as e:
                 logger.error(f"BriefingAgent: 阶段一失败: {e}", exc_info=True)
+                self._last_stage1_payload = None
                 return None, total_usage
 
         # 阶段二
@@ -131,6 +137,7 @@ class BriefingAgent:
                 metrics.record_degradation("briefing.stage2_fallback")
             except Exception:
                 pass
+            self._last_stage1_payload = None
             return {"thematic_insights": thematic_insights}, total_usage
 
         # 阶段三
@@ -165,4 +172,9 @@ class BriefingAgent:
                 metrics.record_degradation("briefing.stage3_fallback")
             except Exception:
                 pass
+            self._last_stage1_payload = None
             return stage2_draft, total_usage
+
+    def get_last_stage1_payload(self) -> Optional[Dict[str, Any]]:
+        """获取最近一次阶段一的输入/输出，用于记忆写入。"""
+        return self._last_stage1_payload
