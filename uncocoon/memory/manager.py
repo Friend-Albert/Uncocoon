@@ -15,15 +15,18 @@ from uncocoon.memory.store import MemoryStore
 class MemoryManager:
     """
     负责定时聚类、升档、清理。
-    - 聚类：DBSCAN (cosine, eps=0.25)，min_samples=5（全L0簇用8），簇上限50
+    - 聚类：DBSCAN (cosine, eps 根据动态相似度阈值转换)，min_samples=5，簇上限50
     - 升档：低阶簇→上阶记忆；含高阶簇→补充/重生成上阶并重置 TTL；升档后下层直接删除
-    - LLM 具有最终裁决权，返回 valid/content
+    - LLM 具有最终裁决权，返回 valid/content；若本轮所有簇都无法升阶，则上调相似度阈值以收紧下一轮
     """
 
     def __init__(self, store: MemoryStore, llm_client: LangChainLLMClient):
         self.store = store
         self.llm_client = llm_client
         self.logger = logging.getLogger("uncocoon.memory")
+        self.similarity_threshold = 0.75  # 聚类相似度下限（全簇未升阶时上调）
+        self.max_similarity_threshold = 0.95
+        self.min_cluster_size = 5
         if not self.logger.handlers:
             os.makedirs("logs", exist_ok=True)
             handler = logging.FileHandler("logs/memory.log")
@@ -54,8 +57,12 @@ class MemoryManager:
             self.store.cleanup_expired()
             return
 
+        cluster_statuses = []
         for cluster in clusters:
-            self._process_cluster(cluster)
+            status = self._process_cluster(cluster)
+            cluster_statuses.append(status)
+
+        self._adjust_threshold_after_batch(cluster_statuses)
 
         self.store.cleanup_expired()
 
@@ -86,9 +93,8 @@ class MemoryManager:
         return vectors_np, meta
 
     def _cluster(self, vectors: np.ndarray, meta: List[dict]) -> List[int]:
-        levels = {str(m.get("level")) for m in meta}
-        min_samples = 8 if levels == {"L0"} else 5
-        db = DBSCAN(eps=0.25, min_samples=min_samples, metric="cosine")
+        eps = max(1 - self.similarity_threshold, 0.001)
+        db = DBSCAN(eps=eps, min_samples=self.min_cluster_size, metric="cosine")
         labels = db.fit_predict(vectors)
         return labels.tolist()
 
@@ -101,9 +107,7 @@ class MemoryManager:
             by_label.setdefault(label, []).append(meta[idx])
         for items in by_label.values():
             # 最小簇大小检查
-            levels = {str(m.get("level")) for m in items}
-            min_size = 8 if levels == {"L0"} else 5
-            if len(items) < min_size:
+            if len(items) < self.min_cluster_size:
                 continue
             # 簇上限
             if len(items) > 50:
@@ -111,7 +115,7 @@ class MemoryManager:
             clusters.append(items)
         return clusters
 
-    def _process_cluster(self, items: List[dict]):
+    def _process_cluster(self, items: List[dict]) -> str:
         levels = {m.get("level") for m in items}
         target_level = "L2" if ("L1" in levels or "L2" in levels) else "L1"
         ttl_days = 30 if target_level == "L2" else 15
@@ -144,14 +148,14 @@ class MemoryManager:
                 payload = json.loads(result)
             except Exception:
                 self.logger.error("memory: LLM 返回非 JSON，跳过本簇")
-                return
+                return "error"
             if not payload.get("valid"):
                 self.logger.info("memory: LLM 否决升档，簇跳过")
-                return
+                return "vetoed"
             content = (payload.get("content") or "").strip()
             if not content:
                 self.logger.info("memory: 升档内容为空，跳过")
-                return
+                return "skipped"
             new_id = self.store.add_entry(target_level, content=content, ttl_days=ttl_days)
             self.logger.info("memory: 新增 %s 记忆 id=%s content=%s", target_level, new_id, content)
             source_ids = [int(m.get("id")) for m in items if m.get("id") is not None]
@@ -162,5 +166,18 @@ class MemoryManager:
                 new_id,
                 source_ids,
             )
+            return "upgraded"
         except Exception:
             self.logger.error("memory: 处理簇失败", exc_info=True)
+            return "error"
+
+    def _adjust_threshold_after_batch(self, cluster_statuses: List[str]):
+        if not cluster_statuses:
+            return
+        if any(status == "upgraded" for status in cluster_statuses):
+            return
+        new_threshold = min(self.similarity_threshold + 0.01, self.max_similarity_threshold)
+        if new_threshold == self.similarity_threshold:
+            return
+        self.similarity_threshold = new_threshold
+        self.logger.info("memory: 本轮全部簇未升档，上调聚类相似度下限至 %.2f", self.similarity_threshold)

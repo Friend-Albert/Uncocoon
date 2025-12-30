@@ -29,6 +29,7 @@ __pycache__/
 # Evaluation artifacts
 evaluation/
 /scripts
+/flywheel
 
 # Config files
 config/config.yaml

@@ -445,6 +445,17 @@ class SmartBriefCore:
     def _send_metrics_snapshot(self, briefing_sent_success: bool):
         """发送 metrics-lite 指标快照到飞书，用于人工监控。"""
         try:
+            # 更新记忆条目数
+            memory_records = (
+                self.memory_store.get_active_entries(levels=["L0", "L1", "L2"]) if self.memory_store else []
+            )
+            memory_counts = {"L0": 0, "L1": 0, "L2": 0}
+            for rec in memory_records:
+                lvl = str(rec.get("level"))
+                if lvl in memory_counts:
+                    memory_counts[lvl] += 1
+            metrics.set_memory_counts(memory_counts)
+
             snapshot = metrics.snapshot(localized=True)
             content = f"简报发送结果: {'成功' if briefing_sent_success else '失败'}\n"
             content += metrics.format_snapshot_markdown(snapshot)

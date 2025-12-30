@@ -65,6 +65,36 @@ class SmartBriefScheduler:
         """每天执行一次记忆聚类/升档/清理。"""
         self.memory_manager.run_daily()
 
+    def run_flywheel_task(self):
+        """执行数据飞轮收集任务（默认100篇文章）。"""
+        logger.info("Agent: 触发数据飞轮收集任务。")
+
+        import subprocess
+        import sys
+
+        try:
+            # 使用 subprocess 调用 run_flywheel.py
+            result = subprocess.run(
+                [sys.executable, "run_flywheel.py", "--articles", "100"],
+                capture_output=True,
+                text=True,
+                timeout=21600,  # 6小时超时
+            )
+
+            if result.returncode == 0:
+                logger.info("数据飞轮收集任务完成")
+                if result.stdout:
+                    logger.info(f"输出: {result.stdout}")
+            else:
+                logger.error(f"数据飞轮收集任务失败，返回码: {result.returncode}")
+                if result.stderr:
+                    logger.error(f"错误: {result.stderr}")
+
+        except subprocess.TimeoutExpired:
+            logger.error("数据飞轮收集任务超时（6小时）")
+        except Exception as e:
+            logger.error(f"数据飞轮收集任务异常: {e}", exc_info=True)
+
     def _schedule_jobs(self):
         """
         根据当前配置清除并重新向调度程序添加所有作业。
@@ -98,6 +128,12 @@ class SmartBriefScheduler:
             self.run_cleanup_tasks,
             CronTrigger(hour=3, minute=0),  # 和其他维护任务时间保持一致
             id="cleanup_tasks",
+            replace_existing=True,
+        )
+        self.scheduler.add_job(
+            self.run_flywheel_task,
+            CronTrigger(hour=3, minute=0),  # 与清理任务同时执行
+            id="flywheel_task",
             replace_existing=True,
         )
         self.scheduler.add_job(

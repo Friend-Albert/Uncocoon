@@ -11,6 +11,7 @@ from slowapi.util import get_remote_address
 
 from uncocoon.api.core import APICore
 from uncocoon.logger_config import logger
+from uncocoon.memory.store import MemoryStore
 from uncocoon.metrics import metrics
 
 # --- Rate Limiter Initialization ---
@@ -221,4 +222,16 @@ async def metrics_lite():
     """
     返回轻量级的性能指标快照（JSON），无需额外监控进程。
     """
+    try:
+        store = MemoryStore()
+        records = store.get_active_entries(levels=["L0", "L1", "L2"])
+        counts = {"L0": 0, "L1": 0, "L2": 0}
+        for rec in records:
+            lvl = str(rec.get("level"))
+            if lvl in counts:
+                counts[lvl] += 1
+        metrics.set_memory_counts(counts)
+    except Exception:
+        logger.error("获取记忆条目数失败", exc_info=True)
+
     return metrics.snapshot(localized=True)

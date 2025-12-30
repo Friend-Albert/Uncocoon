@@ -168,6 +168,8 @@ class MetricsRegistry:
         self.briefing_lat = SlidingLatency()
         self.vector_lat: Dict[str, SlidingLatency] = defaultdict(SlidingLatency)
         self.degradation = DegradationCounter()
+        self.memory_counts: Dict[str, int] = {}
+        self.memory_lock = Lock()
 
         self.api_lat: Dict[Tuple[str, str], SlidingLatency] = defaultdict(SlidingLatency)
         self.api_throughput: Dict[Tuple[str, str], List[RollingCounter]] = defaultdict(
@@ -197,6 +199,11 @@ class MetricsRegistry:
 
     def record_degradation(self, name: str):
         self.degradation.record(name)
+
+    def set_memory_counts(self, counts: Dict[str, int]):
+        """更新分级记忆条目数（近实时获取）。"""
+        with self.memory_lock:
+            self.memory_counts = dict(counts or {})
 
     # --- snapshot ---
     def snapshot(self, localized: bool = False) -> Dict[str, Dict]:
@@ -228,6 +235,7 @@ class MetricsRegistry:
             "vector_store": vector_snapshot,
             "api": api_snapshot,
             "degradation": degradation_snapshot,
+            "memory": self.memory_counts,
         }
         if localized:
             return self._localize_snapshot(snapshot)
@@ -242,6 +250,7 @@ class MetricsRegistry:
             "vector_store": "向量库",
             "api": "API",
             "degradation": "降级",
+            "memory": "记忆",
         }
         llm_name_map = {"chat_langchain": "请求链路", "embedding_langchain": "嵌入链路"}
         vector_name_map = {"lc_add_articles_bulk": "文章写入", "lc_add_briefing": "简报写入"}
@@ -287,6 +296,7 @@ class MetricsRegistry:
                 name: {degradation_key_map.get(k, k): v for k, v in detail.items()}
                 for name, detail in data["degradation"].items()
             },
+            top_key_map["memory"]: data.get("memory", {}),
         }
         return localized
 
@@ -366,6 +376,16 @@ class MetricsRegistry:
                 lines.append(
                     f"  - {name}: 24小时 {detail.get('24小时次数', 0)} 次；降级率 {detail.get('24小时降级率', 0)}"
                 )
+        else:
+            lines.append("  - 空")
+
+        memory_counts = snapshot.get("记忆", {})
+        lines.append("- 记忆")
+        if memory_counts:
+            l0 = memory_counts.get("L0", 0)
+            l1 = memory_counts.get("L1", 0)
+            l2 = memory_counts.get("L2", 0)
+            lines.append(f"  - L0 {l0}，L1 {l1}，L2 {l2}")
         else:
             lines.append("  - 空")
 

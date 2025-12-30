@@ -25,8 +25,8 @@ class SqliteArticleRepository(BaseRepository, ArticleRepository):
             ) VALUES(?,?,?,?,?,?,?,?,?)
         """
         sql_contents = """
-            INSERT INTO article_contents(article_id, full_content)
-            VALUES(?,?)
+            INSERT INTO article_contents(article_id, full_content, fetched_at)
+            VALUES(?,?,?)
         """
 
         try:
@@ -51,7 +51,7 @@ class SqliteArticleRepository(BaseRepository, ArticleRepository):
                 article_id = cursor.lastrowid
 
                 if article.content and article_id:
-                    cursor.execute(sql_contents, (article_id, article.content))
+                    cursor.execute(sql_contents, (article_id, article.content, datetime.now()))
 
             return article_id or 0
         except Exception as e:

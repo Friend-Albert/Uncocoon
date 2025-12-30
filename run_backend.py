@@ -14,7 +14,7 @@ def run_agent():
         agent.run()
     except Exception as e:
         # 兜底捕获崩溃前的异常，发送飞书告警后再抛出
-        detail = "".join(traceback.format_exception_only(type(e), e)).strip()
+        detail = "".join(traceback.format_exception(type(e), e, e.__traceback__)).strip()
         Notifier().send_alert("SmartBrief Agent 异常退出", detail)
         logger.critical(f"Agent 进程异常退出: {detail}", exc_info=True)
         raise
